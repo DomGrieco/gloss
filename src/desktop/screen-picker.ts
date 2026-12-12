@@ -98,6 +98,11 @@ export async function pickScreen(target: ScreenTarget, signal: AbortSignal, esca
     const panels = new Map<BrowserWindow, Buffer>()
     let done = false
     const cancel = () => finish()
+    const metricsChanged = (_event: unknown, _display: Display, changes: string[]) => {
+      // The Dock or menu bar can change the work area as Studio hides. Our
+      // still uses the full display bounds, so its pixel coordinates still match.
+      if (changes.length !== 1 || changes[0] !== 'workArea') cancel()
+    }
     const fail = () => finish(undefined, unavailable)
     const timeout = setTimeout(cancel, 60_000)
     function finish(result?: Crop, error?: string) {
@@ -109,7 +114,7 @@ export async function pickScreen(target: ScreenTarget, signal: AbortSignal, esca
       powerMonitor.off('lock-screen', cancel)
       screen.off('display-removed', cancel)
       screen.off('display-added', cancel)
-      screen.off('display-metrics-changed', cancel)
+      screen.off('display-metrics-changed', metricsChanged)
       ipcMain.off('picker-choice', choose)
       for (const [panel, snapshot] of panels) {
         snapshot.fill(0)
@@ -139,7 +144,7 @@ export async function pickScreen(target: ScreenTarget, signal: AbortSignal, esca
     powerMonitor.on('lock-screen', cancel)
     screen.on('display-removed', cancel)
     screen.on('display-added', cancel)
-    screen.on('display-metrics-changed', cancel)
+    screen.on('display-metrics-changed', metricsChanged)
     ipcMain.on('picker-choice', choose)
     // A system source picker or permission prompt may outlive the take.
     // Start the timeout and subscribe to cancellation before asking the OS.

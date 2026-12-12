@@ -145,6 +145,10 @@ try {
       },
       png
     ) => {
+      // The system pointer can move over a newly opened full-screen picker
+      // between the test's hover and click. Keep only Chromium's test input.
+      if (process.platform === 'darwin')
+        app.on('browser-window-created', (_event, win) => win.setIgnoreMouseEvents(true))
       const setMenu = Tray.prototype.setContextMenu
       Tray.prototype.setContextMenu = function (menu) {
         globalThis.testMenu = menu
@@ -238,6 +242,16 @@ try {
     assert.ok(Math.abs(area.width / area.height - 1920 / 1080) < 0.001)
     return [area.x + (area.width * x) / 1920, area.y + (area.height * y) / 1080]
   }
+  // Committing a crop destroys its renderer immediately. Some platforms
+  // close the page before the pointer-up acknowledgement arrives.
+  const commitCrop = async (picker, choose) => {
+    try {
+      await choose()
+    } catch (error) {
+      if (!picker.isClosed() || !/has been closed/.test(error.message)) throw error
+    }
+    if (!picker.isClosed()) await picker.waitForEvent('close', { timeout: 6500 })
+  }
   const pickCard = async (name) => {
     const picker = await open()
     const p = await point(picker, 970, 501)
@@ -252,11 +266,22 @@ try {
         Math.abs(highlight.height - end[1] + origin[1]) < 1
     )
     if (name) await shot(picker, name)
-    await picker.mouse.click(...p)
+    await commitCrop(picker, () => picker.mouse.click(...p))
     await pill.locator('.crop').last().waitFor()
   }
   assert.equal(await app.evaluate(() => globalThis.samples), 0)
   await shot(pill, 'empty')
+  const stablePicker = await open()
+  const metrics = (keys) =>
+    app.evaluate(({ screen }, keys) => {
+      screen.emit('display-metrics-changed', {}, screen.getPrimaryDisplay(), keys)
+    }, keys)
+  await metrics(['workArea'])
+  assert.equal(await stablePicker.locator('canvas').isVisible(), true)
+  await metrics(['workArea', 'scaleFactor'])
+  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 2)
+  await select.waitFor()
+  assert.equal(await pill.locator('.crop').count(), 0)
   await open()
   await app.evaluate(() => globalThis.escape())
   await select.waitFor()
@@ -295,7 +320,7 @@ try {
   await drag.mouse.move(...(await point(drag, 1510, 540)))
   await drag.mouse.down()
   await drag.mouse.move(...(await point(drag, 1190, 430)), { steps: 6 })
-  await drag.mouse.up()
+  await commitCrop(drag, () => drag.mouse.up())
   await button(pill, 'Remove selection 2').click()
   assert.equal(await pill.locator('.crop').count(), 1)
   assert.equal(requests.length, 0)
@@ -385,12 +410,23 @@ try {
   } else {
     assert.equal(await select.isVisible(), false)
     await pill.locator('#cancel').click()
+    await button(studio, 'Start recording').waitFor()
   }
   console.log('Denial, cancel, lock, suspend, device loss and profile save during start passed')
   const total = requests.length
   await app.evaluate(({ BrowserWindow }) => {
     const studio = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/index.html'))
     studio.close()
+  })
+  const studioHidden = () =>
+    app.evaluate(
+      ({ BrowserWindow }) =>
+        !BrowserWindow.getAllWindows()
+          .find((w) => w.webContents.getURL().endsWith('/index.html'))
+          .isVisible()
+    )
+  assert.equal(await studioHidden(), true)
+  await app.evaluate(() => {
     globalThis.testMenu.items
       .find((item) => item.label === 'Dictate with')
       .submenu.items.find((item) => item.label.startsWith('Automatic'))
@@ -401,16 +437,10 @@ try {
   await button(pill, 'Pause recording').click()
   await button(pill, 'Resume recording').waitFor()
   const other = await open()
-  await other.mouse.click(...(await point(other, 1265, 487)))
+  const nextCard = await point(other, 1265, 487)
+  await commitCrop(other, () => other.mouse.click(...nextCard))
   await button(pill, 'Preview selection 2').waitFor()
   await button(pill, 'Resume recording').click()
-  const studioHidden = () =>
-    app.evaluate(
-      ({ BrowserWindow }) =>
-        !BrowserWindow.getAllWindows()
-          .find((w) => w.webContents.getURL().endsWith('/index.html'))
-          .isVisible()
-    )
   assert.equal(await studioHidden(), true)
   await studio.waitForTimeout(500)
   await app.evaluate(() => globalThis.testMenu.items.find((item) => item.label === 'Stop recording').click())
