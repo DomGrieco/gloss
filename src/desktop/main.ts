@@ -22,11 +22,21 @@ import { Preferences } from './storage'
 import { localModels } from './ollama'
 import { Connections, type Vault } from './providers/connections'
 import { DictationHistory } from './history'
+import type { HistoryAction } from '../core/history'
 import { connectionIssue } from '../core/providers'
 import { Speech } from './speech'
 import { confirmExternalFallback, profileForShortcut } from '../core/profiles'
 import { previewEngine } from '../core/languages'
-import { canAutoInsert, forInsertion, type ShortcutGrant } from '../core/recording'
+import {
+  canAutoInsert,
+  forInsertion,
+  shortcutErrors,
+  type ShortcutGrant,
+  type RecorderResult,
+  type TrayPage,
+} from '../core/recording'
+import { resultForPill, defaultPillSeconds } from '../core/pill'
+import { GlossTray } from './tray'
 import { RecorderWindow } from './recorder-window'
 import { RewriteHost } from './rewrite-host'
 
@@ -60,7 +70,7 @@ const wiki = new WikiInbox(prefs)
 let revision: string = randomUUID()
 let shortcuts = { ready: false, unavailable: [] as string[] }
 let listening = false
-let granting = false
+let granting: AbortController | undefined
 let recordingId: string | undefined
 function warmLiveText() {
   if (active || closing) return
@@ -69,53 +79,69 @@ function warmLiveText() {
 }
 let grant: ShortcutGrant | undefined
 let grantTimeout: NodeJS.Timeout | undefined
-function reveal() {
+let tray: GlossTray | undefined
+let completed: RecorderResult | undefined
+const updateTray = () => tray?.update(prefs.current, recorder.phase, !!history.latest)
+function reveal(page?: TrayPage) {
   if (!win || win.isDestroyed()) return
+  if (process.platform === 'darwin') app.setActivationPolicy('regular')
   if (win.isMinimized()) win.restore()
+  if (page) win.webContents.send('navigate', page)
   win.show()
   win.focus()
 }
 const recorder = new RecorderWindow(
   (id, action) => win?.webContents.send('recorder-action', id, action),
-  reveal
+  () => reveal(),
+  () => reveal('dictations')
 )
+function showNotice(message: string) {
+  recorder.finish(
+    { id: randomUUID(), message, terms: [], warning: true, text: '', profile: 'Gloss' },
+    prefs.current.pillSeconds ?? defaultPillSeconds
+  )
+  updateTray()
+}
 function revoke() {
   clearTimeout(grantTimeout)
   grant = undefined
+  completed = undefined
 }
-async function shortcut(profileId?: string) {
-  if (!win || win.isDestroyed() || closing || !listening || recorder.toggle() || granting || grant) return
-  granting = true
+async function shortcut(profileId?: string, fromTray = false) {
+  if (!win || win.isDestroyed() || closing || !listening || recorder.toggle()) return
+  if (granting) {
+    granting.abort()
+    granting = undefined
+    return
+  }
+  if (grant) {
+    win.webContents.send('recorder-action', grant.id, 'cancel')
+    return
+  }
+  const ticket = (granting = new AbortController())
   try {
-    if (!(await pendingSave) || !prefs.current.shortcut) return reveal()
+    if (!(await pendingSave)) return showNotice(shortcutErrors.settings)
+    if (ticket.signal.aborted || (!fromTray && !prefs.current.shortcut)) return
     const expected = revision
     const destination = await foreground(vendor)
-    if (!win || win.isDestroyed() || closing || revision !== expected) {
+    if (ticket.signal.aborted || !win || win.isDestroyed() || closing || revision !== expected) {
       if (destination?.token) releaseTarget(destination.token)
       return
     }
     const profile = profileForShortcut(prefs.current, destination, profileId)
     if (process.platform === 'darwin' && confirmExternalFallback(prefs.current, destination, profileId)) {
-      const answer = await dialog.showMessageBox(win, {
-        type: 'question',
-        message: 'Use ' + profile.name + ' for this recording?',
-        detail:
-          'Gloss couldn’t identify the active app. This profile sends audio or text to an external provider.',
-        buttons: ['Cancel', 'Use profile'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      })
-      if (answer.response !== 1 || revision !== expected || !win || win.isDestroyed() || closing) return
+      // An unknown app must never silently use a network profile.
+      return showNotice('App unknown. Choose a profile from the Gloss menu.')
     }
     grant = { id: randomUUID(), profileId: profile.id, revision, destination }
     grantTimeout = setTimeout(revoke, 3 * 60 * 60_000)
     win.webContents.send('shortcut', destination, grant)
   } catch {
+    if (ticket.signal.aborted) return
     revoke()
-    reveal()
+    showNotice('Couldn’t start. Check your voice profile.')
   } finally {
-    granting = false
+    if (granting === ticket) granting = undefined
   }
 }
 function authorizedProfile(id: unknown, expected: unknown, key: unknown) {
@@ -190,15 +216,33 @@ async function job<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = 12000
 }
 
 function register() {
-  handle('history', (action) => history.request(action))
+  handle('history', async (action) => {
+    try {
+      const view = await history.request(action)
+      // Only remove an on-screen receipt after the history write succeeded.
+      const change = action as HistoryAction
+      if (change.type === 'forget') recorder.forget(change.id)
+      if (change.type === 'clear') recorder.forget()
+      return view
+    } finally {
+      if (completed && completed.id !== history.latest?.id && (action as { type?: string })?.type === 'add') {
+        completed = { ...completed, warning: true, message: completed.message + ' · Not saved' }
+      }
+      updateTray()
+    }
+  })
   handle('load', () => ({ settings: prefs.current, readable: prefs.readable, revision }))
   handle('save', (raw, next, wikiToken) => {
+    if (grant || recordingId) return false
     pendingSave = pendingSave
       .then(async () => {
         if (!z.uuid().safeParse(next).success || typeof next !== 'string' || next === revision) return false
         const ok = await prefs.save(raw, wiki.rootFor(wikiToken))
         if (ok) revision = next
-        if (ok) shortcuts = bindShortcuts(prefs.current, shortcut)
+        if (ok) {
+          shortcuts = bindShortcuts(prefs.current, shortcut)
+          updateTray()
+        }
         return ok
       })
       .catch(() => false)
@@ -228,19 +272,34 @@ function register() {
   })
   handle('shortcut-ready', () => shortcuts.ready)
   handle('unavailable-shortcuts', () => shortcuts.unavailable)
-  ipcMain.on('reveal', (e) => {
-    if (trusted(e)) reveal()
-  })
-  ipcMain.on('end-shortcut', (e, id, review) => {
+  ipcMain.on('end-shortcut', (e, id, status) => {
     if (!trusted(e) || !grant || grant.id !== id) return
+    const result = completed
     revoke()
-    if (review === true) reveal()
+    recordingId = undefined
+    if (status === 'complete' && result && result.id === id)
+      recorder.finish(result, prefs.current.pillSeconds ?? defaultPillSeconds)
+    else if (typeof status === 'string' && Object.hasOwn(shortcutErrors, status))
+      showNotice(shortcutErrors[status as keyof typeof shortcutErrors])
+    else recorder.update(null)
+    updateTray()
   })
   ipcMain.on('recorder', (e, state) => {
     if (!trusted(e)) return
+    if (grant && state?.id !== grant.id) return
     if (state?.id && state.id !== recordingId) warmLiveText()
-    recordingId = state?.id
+    const wasRecording = recorder.phase === 'recording'
     recorder.update(state)
+    recordingId = recorder.captureId
+    if (!active && !closing && recorder.phase === 'recording') {
+      if (!wasRecording) {
+        const profile = prefs.current.profiles.find(
+          (p) => p.id === (grant?.profileId ?? prefs.current.active)
+        )
+        if (profile) rewrite.prepare(profile, [...starter, ...prefs.current.installed])
+      } else rewrite.keepWarm()
+    }
+    updateTray()
   })
   handle('choose-wiki', async () => {
     if (!win) return null
@@ -328,21 +387,31 @@ function register() {
         context
       )
       signal.throwIfAborted()
-      const target = grant?.destination
-      if (
-        key &&
-        grant?.id === key &&
-        canAutoInsert(profile, output) &&
-        target?.token &&
-        target.canInsert &&
-        expected === revision &&
-        output.text.length <= MAX_OUTPUT
-      ) {
-        const state = await returnTo(target.token, forInsertion(output, profile), true, true, signal)
-        signal.throwIfAborted()
-        return { ...output, inserted: state === 'inserted' }
+      if (!key || grant?.id !== key || expected !== revision) return output
+      const target = grant.destination
+      let inserted: boolean | undefined
+      let copied = false
+      if (canAutoInsert(profile, output) && output.text.length <= MAX_OUTPUT) {
+        const draft = forInsertion(output, profile)
+        if (target?.token && target.canInsert) {
+          const state = await returnTo(target.token, draft, true, true, signal)
+          signal.throwIfAborted()
+          inserted = state === 'inserted'
+        }
+        // Never send a blind paste shortcut when focus changed, access
+        // is unavailable, or the system cannot verify the original field.
+        if (!inserted && grant?.id === key && expected === revision) {
+          try {
+            clipboard.writeText(draft)
+            copied = true
+          } catch {
+            /* Copy remains available in the pill. */
+          }
+        }
       }
-      return output
+      const result = { ...output, inserted }
+      if (grant?.id === key) completed = resultForPill(grant.id, profile, result, copied)
+      return result
     }, 1800000)
   )
   ipcMain.on('cancel', (e) => {
@@ -415,27 +484,36 @@ async function open() {
     releaseAll()
   })
   current.on('close', (e) => {
-    if (!closing && keepWorking()) e.preventDefault()
+    if (closing) return
+    if (tray && !current.webContents.isCrashed()) {
+      e.preventDefault()
+      current.hide()
+      if (mac) app.setActivationPolicy('accessory')
+    } else if (keepWorking()) e.preventDefault()
   })
   current.on('closed', () => {
     win = undefined
     app.quit()
   })
-  current.once('ready-to-show', () => current.show())
+  const compact =
+    tray && !prefs.firstRun && prefs.readable && (prefs.current.startInTray ?? process.platform !== 'linux')
+  if (compact && mac) app.setActivationPolicy('accessory')
+  current.once('ready-to-show', () => {
+    if (!compact) current.show()
+  })
   await current.loadFile(html)
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
-    win?.show()
-    win?.focus()
-  })
+  app.on('second-instance', () => reveal())
   app.on('before-quit', (e) => {
     if (closing) return
     e.preventDefault()
     if (keepWorking()) return
     closing = true
+    tray?.destroy()
+    tray = undefined
     releaseAll()
     revoke()
     recorder.close()
@@ -451,21 +529,38 @@ else {
   })
   void app.whenReady().then(async () => {
     await prefs.open()
-    if (prefs.firstRun) {
-      const local = (await localModels()).find((m) => /^qwen[\w.-]*:35b(?:-|$)/i.test(m))
-      if (local)
-        for (const p of prefs.current.profiles)
-          if (p.style === 'prompt' || p.style === 'auto') p.model = local
-    }
+    // A newly installed Ollama model should never change the selected
+    // writer or make first launch wait on a separate service.
+    if (prefs.firstRun) await prefs.save(prefs.current).catch(() => false)
     warmLiveText()
     await Promise.all([connections.open(), history.open()])
     shortcuts = bindShortcuts(prefs.current, shortcut)
     register()
+    try {
+      tray = new GlossTray(
+        (id) => void shortcut(id, true),
+        reveal,
+        () =>
+          void history
+            .waitForWrites()
+            .then(() => {
+              if (history.latest) clipboard.writeText(history.latest.draft)
+            })
+            .catch(() => reveal('dictations'))
+      )
+      updateTray()
+    } catch {
+      tray?.destroy()
+      tray = undefined
+    }
     if (process.platform === 'darwin')
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
       )
     else Menu.setApplicationMenu(null)
     await open()
+    app.on('activate', () => {
+      if (!win?.isVisible()) reveal()
+    })
   })
 }

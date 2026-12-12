@@ -104,6 +104,23 @@ export function labelFor(model: RemoteModel | string, list: Connection[]) {
     ? p.name + ' · ' + (p.models.find((m) => m.id === model.id)?.name ?? model.id)
     : 'Unavailable · ' + model.id
 }
+// Offer only IDs actually returned by the connected catalog. A new model
+// never replaces a saved choice, even when the catalog refreshes.
+export function suggestedWriter(provider: Connection) {
+  if (provider.kind !== 'gemini' || !provider.ready) return
+  const writers = provider.models.filter((m) => m.purpose === 'rewrite')
+  for (const id of [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
+  ]) {
+    const model = writers.find((m) => m.id === id)
+    if (model) return model
+  }
+}
+
 export function normalizeBase(value: string, kind: Kind) {
   if (kind !== 'compatible') return providers[kind].base
   const input = value.trim()

@@ -1,6 +1,6 @@
 import { packager } from '@electron/packager'
 import { execFileSync } from 'node:child_process'
-import { access, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { desktopFiles, hexRelease, models } from './assets.mjs'
 
@@ -52,13 +52,21 @@ for (const path of dirs) {
     join(contents, 'app', 'node_modules', '@node-llama-cpp', binding, 'bins', binding, 'llama-addon.node')
   )
   if (mac) {
-    // Seal the local bundle ad hoc. Do not select a developer account or
-    // change the embedded, separately signed Hex app.
-    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', bundle], {
-      stdio: 'inherit',
-    })
-    execFileSync('/usr/bin/codesign', ['--verify', '--strict', bundle], { stdio: 'inherit' })
-    execFileSync('/usr/bin/codesign', ['--verify', '--strict', join(contents, 'vendor/hex/Hex.app')])
+    // Electron's linker signatures cover the executables but leave their
+    // bundle resources unsealed. Sign the nested bundles before the app.
+    // Keep Hex's vendor signature intact and use no developer credentials.
+    const frameworks = join(bundle, 'Contents', 'Frameworks')
+    const nested = (await readdir(frameworks, { withFileTypes: true }))
+      .filter((file) => file.isDirectory() && /\.(app|framework)$/.test(file.name))
+      .map((file) => join(frameworks, file.name))
+    for (const target of [...nested, bundle]) {
+      execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--timestamp=none', target], {
+        stdio: 'inherit',
+      })
+    }
+    for (const target of [bundle, join(contents, 'vendor/hex/Hex.app')]) {
+      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', target], { stdio: 'inherit' })
+    }
   }
   console.log('Ready at', bundle)
 }

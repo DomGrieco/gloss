@@ -56,7 +56,12 @@ try {
   const button = (name) => main.getByRole('button', { name, exact: true })
   const click = (name) => button(name).click()
   await main.getByRole('heading', { name: 'Prompt studio' }).waitFor()
-  const own = await app.evaluate(({ app, dialog, globalShortcut, clipboard }) => {
+  const own = await app.evaluate(({ app, dialog, globalShortcut, clipboard, Tray }) => {
+    const setMenu = Tray.prototype.setContextMenu
+    Tray.prototype.setContextMenu = function (menu) {
+      globalThis.testMenu = menu
+      return setMenu.call(this, menu)
+    }
     dialog.showMessageBoxSync = () => 1
     clipboard.writeText = () => {
       throw new Error('Unexpected clipboard write')
@@ -134,19 +139,48 @@ try {
     await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
     0
   )
-  console.log('Verified isolated pill, temporary profile shortcut, cancel and default restoration')
+  const trayAction = (label) =>
+    app.evaluate((_e, label) => {
+      const entry = globalThis.testMenu.items.find((item) => item.label === label)
+      if (!entry?.enabled) throw Error('Unavailable tray item ' + label)
+      entry.click()
+    }, label)
+  await trayAction('Dictations')
+  await main.getByRole('heading', { name: 'Dictations', exact: true }).waitFor()
+  await trayAction('Open Gloss')
+  await button('Start recording').waitFor()
+  assert.equal(
+    await app.evaluate(
+      () => globalThis.testMenu.items.find((item) => item.label === 'Copy last dictation').enabled
+    ),
+    false
+  )
+  console.log(
+    'Verified tray navigation, isolated pill, temporary profile shortcut, cancel and default restoration'
+  )
   // A delayed microphone grant must not leave a mic open after release.
-  await main.evaluate(() => {
-    const open = navigator.mediaDevices.getUserMedia
-    navigator.mediaDevices.getUserMedia = async () => {
-      navigator.mediaDevices.getUserMedia = open
-      const stream = await open()
-      window.pendingTrack = stream.getAudioTracks()[0]
-      return new Promise((resolve) => {
-        window.grantMic = () => resolve(stream)
-      })
-    }
-  })
+  const delayMic = () =>
+    main.evaluate(() => {
+      window.grantMic = undefined
+      const open = navigator.mediaDevices.getUserMedia
+      navigator.mediaDevices.getUserMedia = async () => {
+        navigator.mediaDevices.getUserMedia = open
+        const stream = await open()
+        window.pendingTrack = stream.getAudioTracks()[0]
+        return new Promise((resolve) => {
+          window.grantMic = () => resolve(stream)
+        })
+      }
+    })
+  await delayMic()
+  await trigger(chord)
+  await main.waitForFunction(() => !!window.grantMic)
+  await trigger(chord)
+  await main.waitForFunction(async () => !document.querySelector('.progress'))
+  await main.evaluate(() => window.grantMic())
+  await main.waitForFunction(() => window.pendingTrack.readyState === 'ended')
+  assert.equal(await button('Stop recording').count(), 0)
+  await delayMic()
   await main.getByRole('textbox', { name: 'Your transcript' }).focus()
   await button('Start recording').hover()
   await main.mouse.down()
@@ -183,8 +217,42 @@ try {
         .filter({ hasText: /order|customer|charge|twice/i })
         .waitFor({ timeout: 90000 })
     }
+    // Closing Studio must leave the shortcut, recording and final result
+    // available without activating either window.
+    const visible = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/index.html'))
+        const pill = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().endsWith('/recorder.html')
+        )
+        return [main?.isVisible(), pill?.isVisible(), pill?.isFocused()]
+      })
+    await click('Voice profiles')
+    await main.getByLabel('Hide the finished pill').selectOption('3')
+    await main.waitForFunction(async () => (await window.gloss.load()).settings.pillSeconds === 3)
+    await click('Prompt studio')
+    await app.evaluate(({ BrowserWindow, screen }) => {
+      const studio = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/index.html'))
+      const panel = BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().endsWith('/recorder.html')
+      )
+      const read = screen.getCursorScreenPoint.bind(screen)
+      globalThis.testPoint = 'initial'
+      screen.getCursorScreenPoint = () => {
+        const { x, y } = panel.getBounds()
+        return globalThis.testPoint === 'initial'
+          ? read()
+          : { x: x - (globalThis.testPoint === 'near' ? 16 : 200), y }
+      }
+      studio.close()
+    })
+    assert.deepEqual(await visible(), [false, false, false])
     await trigger(chord)
     await waitForLiveWords()
+    assert.deepEqual(await visible(), [false, true, false])
+    await app.evaluate(() => {
+      globalThis.testPoint = 'near'
+    })
     assert.match(await input.inputValue(), /order|customer|charge|twice/i)
     assert.ok(await button('Stop recording').isVisible())
     console.log('Saw live text in both windows')
@@ -198,17 +266,52 @@ try {
       await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
       1
     )
+    await panel.locator('#copy').waitFor()
+    assert.equal(await panel.locator('#words').innerText(), await input.inputValue())
+    await main.waitForTimeout(3350)
+    assert.deepEqual(await visible(), [false, true, false])
+    await app.evaluate(({ clipboard }) => {
+      clipboard.writeText = (value) => {
+        globalThis.copiedDraft = value
+      }
+      globalThis.testPoint = 'far'
+    })
+    await trayAction('Copy last dictation')
+    assert.equal(await app.evaluate(() => globalThis.copiedDraft), await input.inputValue())
+    await app.evaluate(() => {
+      globalThis.copiedDraft = undefined
+    })
+    await panel.locator('#copy').click()
+    await panel.locator('#copy').filter({ hasText: 'Copied' }).waitFor()
+    assert.equal(await app.evaluate(() => globalThis.copiedDraft), await input.inputValue())
+    await main.waitForTimeout(3500)
+    assert.deepEqual(await visible(), [false, false, false])
+    await app.evaluate(({ app }) => {
+      globalThis.testPoint = 'initial'
+      app.emit('second-instance')
+    })
+    await main.waitForFunction(() => !document.hidden)
+    console.log('Verified hidden Studio, non-activating recorder, nearby pointer, copy and timed dismissal')
     console.log('Verified local Parakeet speech before and after Stop through the native shortcut handler')
+    // Keep physical desktop typing away from the synthetic draft while
+    // automation edits it. Assert its exact value before recording as well.
+    await app.evaluate(({ BrowserWindow }) => {
+      const studio = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/index.html'))
+      if (process.platform === 'darwin') studio.setFocusable(false)
+    })
     await click('Edit prompt')
-    await main.getByRole('textbox', { name: 'Edit refined prompt' }).fill('Keep this edited draft.')
+    const draftField = main.getByRole('textbox', { name: 'Edit refined prompt' })
+    await draftField.fill('Keep this edited draft.')
+    assert.equal(await draftField.inputValue(), 'Keep this edited draft.')
     await click('Done')
+    assert.equal(await main.locator('.output').innerText(), 'Keep this edited draft.')
     await click('Voice profiles')
     await click('Raw dictation')
     await main.getByRole('switch', { name: 'Live text' }).click()
     await click('Automatic')
     await click('Prompt studio')
     await trigger(chord)
-    await main.getByRole('dialog').getByRole('button', { name: 'Start recording' }).click()
+    assert.equal(await main.locator('dialog[open]').count(), 0)
     await button('Stop recording').waitFor()
     await panel.locator('#message').filter({ hasText: 'Live text off' }).waitFor()
     // Keep the real worklet running past the 30 second commit boundary.
@@ -226,11 +329,27 @@ try {
     )
     console.log('Verified hidden text and previous draft recovery across a committed segment')
     await click('New prompt')
-    await main.getByRole('dialog').getByRole('button', { name: 'New prompt' }).click()
+    await click('Undo')
+    assert.equal(await main.locator('.output').innerText(), 'Keep this edited draft.')
+    await click('New prompt')
     await click('Voice profiles')
     await click('Raw dictation')
     await main.getByRole('switch', { name: 'Live text' }).click()
     await click('Prompt studio')
+    // Hold-to-talk deliberately cancels when Studio loses window focus.
+    // Restore a focusable window before exercising real pointer holds.
+    if (process.platform === 'darwin') {
+      await app.evaluate(({ BrowserWindow }) => {
+        const studio = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().endsWith('/index.html')
+        )
+        // A physical mouse move with no button pressed can release the
+        // simulated pointer. Accept the test driver's input in this window.
+        studio.setIgnoreMouseEvents(true)
+        studio.setFocusable(true)
+        studio.focus()
+      })
+    }
     await button('Start recording').hover()
     await main.mouse.down()
     await waitForLiveWords()
@@ -262,6 +381,51 @@ try {
     await main.locator('.output').waitFor({ timeout: 60000 })
     assert.ok((await input.inputValue()).length > combined.length)
     console.log('Verified hold-to-talk on both mic buttons and the Studio keyboard shortcut')
+
+    // A second press after a result is a new take even before the pill fades.
+    // Neither a saved take nor a cancelled take may replace a typed draft.
+    await click('New prompt')
+    if (process.platform === 'darwin') {
+      await app.evaluate(({ BrowserWindow }) => {
+        const studio = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().endsWith('/index.html')
+        )
+        studio.setIgnoreMouseEvents(false)
+        studio.setFocusable(false)
+      })
+    }
+    await input.fill('Keep this unfinished text.')
+    await app.evaluate(({ BrowserWindow }) => {
+      globalThis.testPoint = 'near'
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL().endsWith('/index.html'))
+        .close()
+    })
+    await trigger(chord)
+    await waitForLiveWords()
+    await trigger(chord)
+    await panel.locator('#copy').waitFor({ timeout: 60000 })
+    assert.equal(await input.inputValue(), 'Keep this unfinished text.')
+    assert.deepEqual(await visible(), [false, true, false])
+    const saved = await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items)
+    assert.equal(saved[0].draft, await panel.locator('#words').innerText())
+    await trigger(chord)
+    await panel.locator('#stop').waitFor()
+    assert.equal(await panel.locator('#copy').isVisible(), false)
+    assert.equal(await main.locator('dialog[open]').count(), 0)
+    await trigger('Escape')
+    await main.waitForFunction(
+      () =>
+        !document.querySelector('.source')?.disabled &&
+        document.querySelector('.source')?.value === 'Keep this unfinished text.'
+    )
+    assert.equal(await input.inputValue(), 'Keep this unfinished text.')
+    assert.deepEqual(await visible(), [false, false, false])
+    assert.equal(
+      await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
+      saved.length
+    )
+    console.log('Verified instant restart from a result and preservation of a separate typed draft')
   }
   assert.deepEqual(errors, [])
 } finally {

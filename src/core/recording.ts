@@ -10,9 +10,29 @@ export const recorderState = z.strictObject({
   level: z.number().min(0).max(1),
   paused: z.boolean(),
   recording: z.boolean(),
+  starting: z.boolean().optional(),
+  sealed: z.boolean().optional(),
   external: z.boolean(),
 })
 export type RecorderState = z.infer<typeof recorderState>
+export const shortcutErrors = {
+  empty: 'No speech detected. Try again.',
+  unavailable: 'Check microphone access or choose another input.',
+  incomplete: 'Recording interrupted. Review the transcript in Gloss.',
+  interrupted: 'Recording interrupted before speech could be saved.',
+  settings: 'Settings changed. Check your voice profile.',
+  failed: 'Couldn’t finish. Check the transcript in Gloss.',
+}
+export type ShortcutEnd = 'complete' | 'cancel' | keyof typeof shortcutErrors
+export type TrayPage = 'studio' | 'dictations' | 'profiles' | 'providers'
+export type RecorderResult = {
+  id: string
+  profile: string
+  text: string
+  message: string
+  warning: boolean
+  terms: { start: number; end: number; term: string; definition: string }[]
+}
 export type RecorderAction = 'stop' | 'pause' | 'cancel'
 export type ShortcutGrant = { id: string; profileId: string; revision: string; destination?: Destination }
 

@@ -19,6 +19,7 @@ import {
   grounding,
   tentative,
   postponed,
+  politeRequest,
   correction,
   type Runner,
 } from './editor'
@@ -81,6 +82,31 @@ export function uniquePassages(source: string) {
   return lines.filter((_, i) => !repeat[i]).join('')
 }
 
+// Only discard entire hesitation fragments. Never strip words from a
+// sentence that carries a subject, action, qualification or quoted text.
+export function withoutHesitations(source: string) {
+  const hesitation = /^(?:(?:and|but|so|also|i|i['’]m|we|we['’]re|um+|uh+|erm+|hmm+|you know)[,\s. …-]*)+$/i
+  const lines = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(source)]
+  return (
+    lines
+      .filter(({ segment }, index) => {
+        const line = segment.trim()
+        // A trailing conversational check-in adds no new decision to
+        // a brief. A standalone question still belongs to the speaker.
+        if (
+          index > 0 &&
+          index === lines.length - 1 &&
+          /^(?:does (?:that|this) make sense|(?:do )?you (?:know|see) what I mean)\??$/i.test(line)
+        )
+          return false
+        return line.length > 80 || !/\b(?:um+|uh+|erm+|hmm+)\b/i.test(line) || !hesitation.test(line)
+      })
+      .map(({ segment }) => segment)
+      .join('')
+      .trim() || source
+  )
+}
+
 const test =
   /\b(verify|regression|unit test|acceptance criteria|benchmark|smoke test|make sure it works|test (?:it|this|the|that))\b/i
 const limits =
@@ -88,7 +114,7 @@ const limits =
 export function sectionFor(s: string, first = false): Heading {
   if (correction.test(s)) return 'correction'
   if (postponed.test(s)) return 'later'
-  if (tentative.test(s) || s.endsWith('?')) return 'questions'
+  if (tentative.test(s) || (s.endsWith('?') && !politeRequest.test(s))) return 'questions'
   if (test.test(s)) return 'check'
   if (limits.test(s)) return 'constraints'
   if (first || /\b(the (?:main )?goal|what I want to achieve)\b/i.test(s)) return 'goal'
@@ -145,6 +171,8 @@ export function restoreParts(
       if (correctionHere) kind = 'correction'
       else if (postponed.test(source)) kind = 'later'
       else if (tentative.test(source) && !['questions', 'later', 'context'].includes(kind)) kind = 'questions'
+      else if (kind === 'questions' && politeRequest.test(source) && !tentative.test(source))
+        kind = sectionFor(source, first && i === 0)
       else if (test.test(source) && kind === 'work') kind = 'check'
       else if (
         /\b(?:only (?:a )?(?:plan|proposal|outline)|(?:plan|proposal|outline) only|do not|must not|don't)\b/i.test(
@@ -224,8 +252,8 @@ export function assemble(input: Part[], projectName?: string) {
   return { text: sections.join('\n\n'), used: [...used.values()], retained, sections: sections.length }
 }
 
-const organizer = `You are a meticulous line editor for voice prompts. For each numbered line s1, s2, etc, return the SAME key containing its section and edited text. One source per line. Edit only the content of that line. Do not move information between lines. Never add assumptions, new steps, tests or questions. Remove filler, false starts and repetition. Use the provided terminology only on the line that describes it. Preserve the exact intent.
-Section tags: goal = desired outcome, context = background, work = requested actions, constraints = limits, check = verification, questions = unresolved decisions, later = deferred ideas, correction = change to earlier details. Use only relevant tags.
+const organizer = `You are a meticulous line editor for voice prompts. For each numbered line s1, s2, etc, return the SAME key containing its section and edited text. One source per line. Edit only the content of that line. Do not move information between lines. Never add assumptions, new steps, tests or questions. Remove filler, false starts and repetition. Use the provided terminology only on the line that describes it. Preserve the exact intent. Never include a line ID, continuation note or editing annotation in the text.
+Section tags: goal = desired outcome, context = background, work = requested actions, constraints = limits, check = verification, questions = unresolved decisions only (polite requests belong with work), later = deferred ideas, correction = change to earlier details. Use only relevant tags.
 Input {"s1":"Um, let's wait until images scroll into view before loading them.","s2":"And then maybe eventually add a gallery."} with term "lazy loading"
 Output {"s1":{"section":"work","text":"Use lazy loading so images load when they scroll into view."},"s2":{"section":"later","text":"Consider a gallery later."}}`
 

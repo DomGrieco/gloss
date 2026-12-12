@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { languagesFor } from './languages'
 import type { HistoryAction, Recent } from './history'
-import type { RecorderAction, RecorderState, ShortcutGrant } from './recording'
+import type { RecorderAction, RecorderState, ShortcutGrant, ShortcutEnd, TrayPage } from './recording'
 import { validateProfileBindings } from './profiles'
 import {
   remoteModel,
@@ -141,6 +141,8 @@ export const settingsSchema = z.strictObject({
   projects: z.array(projectSchema).max(24),
   project: id,
   shortcut: z.boolean(),
+  pillSeconds: z.number().int().min(0).max(120).optional(),
+  startInTray: z.boolean().optional(),
   microphone: z.string().min(1).max(256).optional(),
 })
 export type Settings = z.infer<typeof settingsSchema>
@@ -260,8 +262,8 @@ export type Bridge = {
   preview: (samples: Float32Array, profileId: string, revision: string, grant?: string) => Promise<string>
   recorder: (state: RecorderState | null) => void
   onRecorder: (callback: (id: string, action: RecorderAction) => void) => () => void
-  reveal: () => void
-  endShortcut: (id: string, review: boolean) => void
+  onNavigate: (callback: (page: TrayPage) => void) => () => void
+  endShortcut: (id: string, status: ShortcutEnd) => void
   refine: (
     text: string,
     profileId: string,

@@ -13,10 +13,10 @@ Gloss is a local-first desktop dictation and prompt editor. Keep each change sma
 ## Invariants
 
 - Keep audio previews on the device. Only finalized, nonoverlapping audio may go to a selected speech service. Never promote preview text to a final transcript.
-- Keep provider keys in the main process. Validate every IPC sender, frame, input and settings revision. Keep the recorder preload separate from the Studio bridge.
+- Keep provider keys in the main process. Validate every IPC sender, frame, input and settings revision. Keep the recorder preload separate from the Studio bridge. Only the main process chooses what a pill or tray action can copy.
 - Require an explicit provider choice. Never silently reroute audio, project notes or draft text to another service.
 - Preserve raw dictation and the original text on errors. Keep personal messages and social posts separate from project memory.
-- A recording shortcut may temporarily select one profile. Preserve the default. Never activate another app for automatic insertion, simulate Send, or insert into an unverified target.
+- A recording shortcut may temporarily select one profile. Preserve the default and any unfinished Studio draft. Keep Studio hidden throughout a background take. Never activate another app for automatic insertion, simulate Send, or insert into an unverified target.
 - Keep private fixtures, recordings, credentials, user settings, model files, local paths and build outputs out of Git. Use synthetic text and an isolated profile for tests and screenshots.
 
 ## Verify changes

@@ -1,33 +1,119 @@
 import { ipcRenderer } from 'electron'
-import type { RecorderState } from '../core/recording'
+import type { RecorderResult, RecorderState } from '../core/recording'
 
-// This window has no Studio bridge, network, or microphone access. Its
-// isolated preload only paints text and sends controls for the current take.
+// No Studio bridge, network, or microphone here. Only the main process
+// supplies copyable results. Provider content is always inserted as text.
 window.addEventListener('DOMContentLoaded', () => {
   const get = (key: string) => document.getElementById(key)!
   const words = get('words')
   const wave = Array.from(document.querySelectorAll('i'))
   const icon = document.querySelector('#pause path')!
   const time = document.querySelector('time')!
+  const copy = document.querySelector('#copy span')!
+  const definition = get('definition')
   let id: string | undefined
-  for (const action of ['pause', 'stop', 'cancel']) {
-    get(action).addEventListener('click', () => {
-      if (id) ipcRenderer.send('pill-action', id, action)
-    })
-  }
+  let finished = false
+  let selected: HTMLElement | undefined
+  let pinned = false
   let lastHeight = 0
+  let hideTimer: number | undefined
+  const send = (action: string) => {
+    if (id) ipcRenderer.send('pill-action', id, action)
+  }
+  for (const action of ['pause', 'stop', 'cancel', 'copy', 'dismiss', 'history']) {
+    get(action).addEventListener('click', () => send(action))
+  }
+  document.body.addEventListener('mouseenter', () => send('enter'))
+  document.body.addEventListener('mouseleave', () => send('leave'))
   const resize = () => {
     const height = Math.ceil(document.body.getBoundingClientRect().height)
     if (id && height !== lastHeight) ipcRenderer.send('pill-height', id, height)
     lastHeight = height
   }
-  ipcRenderer.on('pill-state', (_e, state: RecorderState | null, escape: boolean) => {
-    if (state?.id !== id) lastHeight = 0
-    id = state?.id
-    if (!state) {
-      get('profile').textContent = words.textContent = get('message').textContent = time.textContent = ''
-      return
+  new ResizeObserver(resize).observe(document.body)
+  const hide = () => {
+    clearTimeout(hideTimer)
+    selected?.setAttribute('aria-expanded', 'false')
+    selected = undefined
+    pinned = false
+    get('term').textContent = get('meaning').textContent = ''
+    definition.hidden = true
+  }
+  const later = () => {
+    clearTimeout(hideTimer)
+    if (!pinned) hideTimer = window.setTimeout(hide, 230)
+  }
+  definition.addEventListener('mouseenter', () => clearTimeout(hideTimer))
+  definition.addEventListener('mouseleave', later)
+  get('unpin').addEventListener('click', hide)
+  function termButton(text: string, match: RecorderResult['terms'][number]) {
+    const button = document.createElement('button')
+    button.className = 'term'
+    button.textContent = text
+    button.setAttribute('aria-expanded', 'false')
+    button.setAttribute('aria-controls', 'definition')
+    const show = (pin: boolean) => {
+      clearTimeout(hideTimer)
+      if (pinned && !pin) return
+      if (pin && selected === button && pinned) return hide()
+      selected?.setAttribute('aria-expanded', 'false')
+      selected = button
+      pinned = pin
+      button.setAttribute('aria-expanded', 'true')
+      get('term').textContent = match.term
+      get('meaning').textContent = match.definition
+      get('unpin').hidden = !pin
+      definition.hidden = false
+      definition.scrollTop = 0
     }
+    button.addEventListener('mouseenter', () => show(false))
+    button.addEventListener('mouseleave', later)
+    button.addEventListener('focus', () => show(false))
+    button.addEventListener('blur', later)
+    button.addEventListener('click', () => show(true))
+    return button
+  }
+  function reset(next: string | undefined, done: boolean) {
+    id = next
+    finished = done
+    lastHeight = 0
+    hide()
+    document.body.className = done ? 'finished' : ''
+    words.replaceChildren()
+    get('profile').textContent = get('message').textContent = time.textContent = ''
+    get('history').hidden = get('dismiss').hidden = get('copy').hidden = !done
+    get('external').hidden = get('stop').hidden = get('pause').hidden = true
+    get('cancel').hidden = done
+    copy.textContent = 'Copy'
+  }
+  ipcRenderer.on('pill-fade', (_e, key, fading) => {
+    if (key === id && finished) document.body.classList.toggle('fading', fading)
+  })
+  ipcRenderer.on('pill-copied', (_e, key, ok) => {
+    if (key === id && finished) copy.textContent = ok ? 'Copied' : 'Try again'
+  })
+  ipcRenderer.on('pill-result', (_e, result: RecorderResult) => {
+    reset(result.id, true)
+    document.body.classList.toggle('warning', result.warning)
+    get('profile').textContent = result.profile
+    get('message').textContent = result.message
+    get('copy').hidden = !result.text
+    let cursor = 0
+    for (const match of result.terms) {
+      if (match.start < cursor) continue
+      words.append(
+        result.text.slice(cursor, match.start),
+        termButton(result.text.slice(match.start, match.end), match)
+      )
+      cursor = match.end
+    }
+    words.append(result.text.slice(cursor))
+    words.scrollTop = 0
+    resize()
+  })
+  ipcRenderer.on('pill-state', (_e, state: RecorderState | null, escape: boolean) => {
+    if (!state || state.id !== id || finished) reset(state?.id, false)
+    if (!state) return
     if (words.textContent !== state.text) {
       words.textContent = state.text
       words.scrollTop = words.scrollHeight
@@ -35,6 +121,7 @@ window.addEventListener('DOMContentLoaded', () => {
     get('message').textContent = state.message
     get('profile').textContent = state.profile
     get('external').hidden = !state.external
+    get('cancel').hidden = !!state.sealed
     get('stop').hidden = get('pause').hidden = !state.recording
     get('pause').setAttribute('aria-label', state.paused ? 'Resume recording' : 'Pause recording')
     get('pause').title = state.paused ? 'Resume' : 'Pause'

@@ -58,6 +58,15 @@ function extract(raw: unknown, access: Access) {
   }
 }
 
+// Keep the provider default on unknown releases and on Pro models,
+// where requesting minimal reasoning can be an invalid argument.
+function flashConfig(id: string) {
+  if (/^gemini-2\.5-flash(?:-lite)?$/.test(id)) return { thinkingBudget: 0 }
+  if (/^gemini-(?:3-flash-preview|3\.1-flash-lite|3\.5-flash-lite|3\.6-flash)$/.test(id))
+    return { thinkingLevel: 'MINIMAL' }
+  return undefined
+}
+
 export async function completeOnline(
   fetcher: Transport,
   access: Access,
@@ -85,6 +94,7 @@ export async function completeOnline(
         contents: [{ role: 'user', parts: [{ text: request.user }] }],
         generationConfig: {
           maxOutputTokens: budget,
+          thinkingConfig: flashConfig(id),
           ...(strict ? { responseMimeType: 'application/json', responseJsonSchema: schema } : {}),
         },
       }

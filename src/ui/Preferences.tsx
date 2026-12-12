@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { starter } from '../core/library'
+import { defaultPillSeconds } from '../core/pill'
 import { ModelPicker, Selection, Where } from './Providers'
 import { connectionFor, type Connection, type Purpose } from '../core/providers'
 import {
@@ -480,22 +481,21 @@ export function Profiles({
               />
             </div>
           )}
-          {mac && (
-            <div className="toggle-row">
-              <div>
-                <h3>Automatic insertion</h3>
-                <p>
-                  Insert the finished draft without review only when Gloss can verify the same field is still
-                  focused. Requires Accessibility access.
-                </p>
-              </div>
-              <Toggle
-                label="Automatic insertion"
-                on={!!profile.autoInsert}
-                onChange={() => patch({ autoInsert: !profile.autoInsert })}
-              />
+          <div className="toggle-row">
+            <div>
+              <h3>{mac ? 'Automatic insertion' : 'Copy automatically'}</h3>
+              <p>
+                {mac
+                  ? 'Insert into the same focused field with Accessibility access. If Gloss can’t verify the field, it copies the draft instead.'
+                  : 'Copy finished shortcut dictations to the clipboard. Paste when you’re ready.'}
+              </p>
             </div>
-          )}
+            <Toggle
+              label={mac ? 'Automatic insertion' : 'Copy automatically'}
+              on={!!profile.autoInsert}
+              onChange={() => patch({ autoInsert: !profile.autoInsert })}
+            />
+          </div>
         </section>
       )}
       {bindings && (
@@ -506,26 +506,62 @@ export function Profiles({
           <PackChoices profile={profile} packs={packs} change={patch} />
         </div>
       )}
-      <div className="surface pane toggle-row">
-        <div>
-          <h3>
-            Dictate from other apps <kbd>{keys}</kbd>
-          </h3>
-          <p>
-            {settings.shortcut && !shortcut
-              ? 'The shortcut is in use or unavailable. You can still record in Prompt studio.'
-              : 'Press once to start and again to finish. ' +
-                (mac
-                  ? 'Gloss checks the app name and bundle ID when you start. Turn this off to disable all dictation shortcuts.'
-                  : 'Turn this off to disable all dictation shortcuts.')}
-          </p>
+      <section className="surface pane profile-options" aria-label="Desktop settings">
+        <div className="toggle-row">
+          <div>
+            <h3>{mac ? 'Start in the menu bar' : 'Start in the system tray'}</h3>
+            <p>Keep Studio hidden on launch. Open it from the Gloss menu at any time.</p>
+          </div>
+          <Toggle
+            label={mac ? 'Start in the menu bar' : 'Start in the system tray'}
+            on={settings.startInTray ?? window.gloss.platform !== 'linux'}
+            onChange={() =>
+              void save({
+                ...settings,
+                startInTray: !(settings.startInTray ?? window.gloss.platform !== 'linux'),
+              })
+            }
+          />
         </div>
-        <Toggle
-          label="Global shortcut"
-          on={settings.shortcut}
-          onChange={() => void save({ ...settings, shortcut: !settings.shortcut })}
-        />
-      </div>
+        <div className="toggle-row">
+          <div>
+            <h3>Hide the finished pill</h3>
+            <p>The timer pauses while your pointer is on or near the pill.</p>
+          </div>
+          <select
+            className="pill-delay"
+            aria-label="Hide the finished pill"
+            value={settings.pillSeconds ?? defaultPillSeconds}
+            onChange={(e) => void save({ ...settings, pillSeconds: Number(e.target.value) })}
+          >
+            {[3, 5, 10, 15, 30, 60, 0].map((value) => (
+              <option key={value} value={value}>
+                {value ? value + ' seconds' : 'Manually'}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="toggle-row">
+          <div>
+            <h3>
+              Dictate from other apps <kbd>{keys}</kbd>
+            </h3>
+            <p>
+              {settings.shortcut && !shortcut
+                ? 'The shortcut is in use or unavailable. You can still record in Prompt studio.'
+                : 'Press once to start and again to finish. ' +
+                  (mac
+                    ? 'Gloss checks the app name and bundle ID when you start. Turn this off to disable all dictation shortcuts.'
+                    : 'Turn this off to disable all dictation shortcuts.')}
+            </p>
+          </div>
+          <Toggle
+            label="Global shortcut"
+            on={settings.shortcut}
+            onChange={() => void save({ ...settings, shortcut: !settings.shortcut })}
+          />
+        </div>
+      </section>
       {draft && (
         <Modal
           title={editing ? 'Edit voice profile' : 'New voice profile'}

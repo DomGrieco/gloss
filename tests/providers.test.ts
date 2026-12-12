@@ -585,3 +585,47 @@ test('speech clients pass explicit languages and use provider detection when req
     )
   }
 })
+
+test('Gemini Flash uses only supported low-latency options and never changes models', async () => {
+  for (const [id, config] of [
+    ['gemini-2.5-flash', { thinkingBudget: 0 }],
+    ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }],
+    ['gemini-3.6-flash', { thinkingLevel: 'MINIMAL' }],
+    ['gemini-3.1-pro', undefined],
+    ['gemini-unlisted', undefined],
+  ] as const) {
+    const result = await completeOnline(
+      mock((url, req) => {
+        assert.ok(url.endsWith('/models/' + id + ':generateContent'))
+        assert.deepEqual(JSON.parse(String(req.body)).generationConfig.thinkingConfig, config)
+        return ok({ candidates: [{ content: { parts: [{ text: json }] }, finishReason: 'STOP' }] })
+      }),
+      access('gemini'),
+      { ...demo, id },
+      request,
+      signal
+    )
+    assert.deepEqual(result, sample)
+  }
+})
+
+test('a quick writing suggestion must be an available writer from the connected catalog', async () => {
+  const { suggestedWriter } = await import('../src/core/providers')
+  const fast = { ...demo, id: 'gemini-3.5-flash-lite' }
+  const p = {
+    id: crypto.randomUUID(),
+    kind: 'gemini' as const,
+    base: providers.gemini.base,
+    name: 'Gemini',
+    ready: true,
+    requiresKey: true,
+    remember: false,
+    updated: 0,
+    models: [demo, fast],
+  }
+  assert.equal(suggestedWriter(p), fast)
+  assert.equal(suggestedWriter({ ...p, ready: false }), undefined)
+  assert.equal(suggestedWriter({ ...p, models: [demo] }), undefined)
+  assert.equal(suggestedWriter({ ...p, kind: 'compatible' }), undefined)
+  assert.equal(suggestedWriter({ ...p, models: [{ ...fast, purpose: 'speech' }] }), undefined)
+})

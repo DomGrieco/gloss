@@ -8,10 +8,21 @@ import {
   type Recent,
 } from '../core/history'
 import { Modal, Toggle, type Notice } from './common'
+import type { Recovery } from './useStudio'
 import './dictations.css'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-export function Dictations({ notify }: { notify: Notice }) {
+export function Dictations({
+  notify,
+  busy,
+  recoveries,
+  dismiss,
+}: {
+  notify: Notice
+  busy: boolean
+  recoveries: Recovery[]
+  dismiss: (id: string) => void
+}) {
   const [recent, setRecent] = useState<Recent>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -35,8 +46,8 @@ export function Dictations({ notify }: { notify: Notice }) {
     }
   }
   useEffect(() => {
-    void update({ type: 'list' })
-  }, [])
+    if (!busy) void update({ type: 'list' })
+  }, [busy])
   const items = recent?.items ?? []
   const { words, wpm } = dictationStats(items)
   const copy = async (text: string) => {
@@ -61,6 +72,21 @@ export function Dictations({ notify }: { notify: Notice }) {
           Clear history
         </button>
       </header>
+      {recoveries.map((take) => (
+        <section key={take.id} className="surface pane recovery">
+          <h3>Recovered transcript · {take.name}</h3>
+          <p className="hint">This unfinished recording is available until you dismiss it or quit Gloss.</p>
+          <textarea readOnly aria-label="Recovered transcript" value={take.text} />
+          <div className="row gap-8">
+            <button className="secondary" onClick={() => void copy(take.text)}>
+              Copy transcript
+            </button>
+            <button className="ghost" onClick={() => dismiss(take.id)}>
+              Dismiss
+            </button>
+          </div>
+        </section>
+      ))}
       <div className="surface pane">
         <div className="row between dictation-summary">
           <span>
@@ -101,7 +127,7 @@ export function Dictations({ notify }: { notify: Notice }) {
           {error}
         </p>
       )}
-      {!items.length && recent && (
+      {!items.length && !recoveries.length && recent && (
         <div className="history-empty">
           <History size={26} />
           <h2>No dictations yet</h2>

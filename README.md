@@ -34,27 +34,33 @@ npm run setup
 npm start
 ```
 
-Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.2.0/`. The Mac build is signed locally and has no Apple notarization.
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.0/`. The Mac build is signed locally and has no Apple notarization.
 
-The [three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
+The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
 ## Dictate from another app
 
 <p align="center"><img src="docs/images/recorder.png" width="450" alt="Floating recorder with provisional words, profile, timer, pause, stop and cancel controls"></p>
 
-1. Leave Gloss open. Choose a microphone in **Prompt studio** and a voice profile. The first recording may prompt for microphone access.
-2. In another app, press **Ctrl + Alt + Space** (**Control + Option + Space** on Mac). Press it again to stop, or use the floating recorder. Escape cancels when the desktop makes that shortcut available.
-3. Watch the words appear in both windows. Previews run on your device and can change. Gloss transcribes the final audio in nonoverlapping segments, then applies your writing profile.
-4. Review, edit and copy the result. On Mac, **Copy & return** goes back to the original app. Automatic insertion is off by default. It needs macOS Accessibility access and a verified, still-focused editable field with no selection. Gloss never presses Send.
+1. Open Gloss once to choose a microphone and voice profile. Give it microphone access on the first recording. Close Studio to keep Gloss in the Mac menu bar or the system tray. On Linux, tray support depends on your desktop.
+2. Put the cursor in your editor. Press **Ctrl + Alt + Space** (**Control + Option + Space** on Mac) to start and press it again to stop. The floating pill shows provisional words as you talk. Pause and resume there, or use Escape to cancel when the desktop makes that shortcut available.
+3. The result stays in the pill. Hover over a highlighted term for its definition or click to pin it. Copy the draft, open Dictations, or press the shortcut for a fresh recording. Gloss keeps your unfinished Studio draft separate. A new recording never needs a replacement confirmation.
+4. The pill fades after **10 seconds** away from the pointer. Choose a different delay or **Manually** under **Voice profiles → Hide the finished pill**. On Wayland, keep the pointer over the pill itself. The Gloss menu lets you dictate with another profile for one take, copy your latest saved result, or reopen Studio.
 
-Inside Studio, tap the microphone or **Cmd/Ctrl + R** to toggle recording. Hold either to talk and release to finish. If Studio loses focus during a hold, it cancels the take. The global shortcut is a toggle. Press **Cmd/Ctrl + Enter** to refine, or paste text, import audio or try a built-in example.
+<p align="center"><img src="docs/images/definition.png" width="450" alt="Gloss shows the definition of idempotency above a draft inserted in the original text field"></p>
+
+**Automatic handoff is optional per profile.** On Mac, enable **Automatic insertion** and allow Accessibility access. Gloss checks that the original app and editable field still have focus and that nothing is selected. If it cannot verify the target, it copies the finished draft. On Windows and Linux, enable **Copy automatically**, then paste when ready. Interruptions, failed rewrites and flagged results require review. Gloss never presses Send.
+
+After setup, Mac and Windows start in the background by default. Change **Start in the menu bar** or **Start in the system tray** in **Voice profiles**. Opening Gloss again brings Studio back. Choose **Quit Gloss** in the menu to stop the background app.
+
+In Studio, **New prompt** clears the current draft with an **Undo** option. Tap the microphone or **Cmd/Ctrl + R** to toggle recording. Hold either to talk and release to finish. If Studio loses focus during a hold, it cancels the take. The global shortcut is a toggle. Press **Cmd/Ctrl + Enter** to refine, or paste text, import audio or try a built-in example.
 
 ## Make it yours
 
 - **Voice profiles** pair a spoken language and speech model with a writing model, output style and vocabulary packs. Duplicate a profile, give it a shortcut, or bind it to Mac app names or bundle IDs. A profile shortcut takes priority over app matching and leaves your default unchanged.
 - **Automatic** uses your words and, on Mac, the originating app to distinguish a prompt from a message or post. **Raw dictation** skips writing entirely. Turn off **Live text** to hide the incoming words until Stop.
 - **Vocabulary** starts with 120 terms in eight packs covering architecture, reliability, verification, interaction design, visual design, game feel, performance and motion. Add your own definitions, examples and alternate forms. Click a highlighted term in a draft to see why it was suggested.
-- **Long prompts** can be grouped into objectives, context, constraints, verification steps, open questions, corrections and later ideas. Check the original when a passage is retained. Recording and import support up to 90 minutes, with a 256 MiB import limit and 180,000 characters per rewrite.
+- **Long prompts** can be grouped into goals, context, constraints and open questions. API writers edit a complete brief in one request for up to 8,000 characters, then use separate requests for longer passages. Raw dictation and literal inputs bypass editing. Check the original when a passage is retained. Recording and import support up to 90 minutes, with a 256 MiB import limit and 180,000 characters per rewrite.
 
 <details>
 <summary>View voice profile settings</summary>
@@ -82,15 +88,22 @@ An export includes the pack ID, name, description, version and vocabulary. Check
 | Deepgram | Prerecorded audio | — |
 | OpenAI-compatible | Multipart Audio Transcriptions | Chat Completions |
 
-On first launch, Automatic and Agent prompt prefer a locally installed Qwen 35B if detected through Ollama at `127.0.0.1:11434`. Gloss does not pull Ollama models. The writing and vocabulary checks are designed primarily for English. Spoken-language choices depend on the speech engine, and remote models may support fewer languages than the picker lists.
+A fresh installation starts with local speech and Qwen3 4B writing. Existing selections are preserved. Choose installed Ollama models in **Voice profiles**. Gloss never pulls an Ollama model. The writing and vocabulary checks are designed primarily for English. Spoken-language choices depend on the speech engine.
 
-Open **Providers** to connect a service, then select a model in **Voice profiles**. Gloss refreshes connected catalogs when due, roughly daily. [models.dev](https://models.dev/) supplements matching entries with limits, capabilities and estimated prices. Use **Add model by ID** if a model is missing. Compatible endpoints require HTTPS except on loopback. Access, charges and parameter support depend on your provider.
+### Keep speech local and use Gemini for writing
+
+1. Choose **Automatic** in Studio and click **Use an API** or open **Providers**. Select **Google Gemini**.
+2. Enter your Gemini API key in Gloss. **Remember key** is optional. Click **Connect** to fetch the model list.
+3. Review the model and data sharing details, then choose **Use for Automatic** if a suggested Flash model is available. You can also choose any available writing model in **Voice profiles → Post-processing model**. Keep **Transcription model** on Cohere or Parakeet to keep audio local.
+4. Try a short example first. A writing provider receives the transcript and candidate vocabulary. Project sharing stays off on the quick setup path. API usage may incur charges. A missing key or failed request leaves the original available for review.
+
+Use **Providers** to add other services. Gloss refreshes connected catalogs when due, roughly daily. [models.dev](https://models.dev/) supplements matching entries with limits, capabilities and estimated prices. Use **Add model by ID** if a model is missing. Compatible endpoints require HTTPS except on loopback. Access, charges and parameter support depend on your provider.
 
 ## Privacy and storage
 
 - **Local by default.** The recorder uses microphone input. It does not capture meetings, system audio, window contents, browser URLs or clipboard contents. App matching on Mac uses the foreground app's name and bundle ID. The optional insertion helper checks field identity and selection range.
 - **External models are optional.** A selected speech service receives finalized audio segments, which may be sent during a long recording. A selected writing service receives transcript text and candidate terms. Cancel cannot retract completed requests. Project context requires separate opt-in for remote writing. Catalog metadata requests carry no dictation or provider credentials to models.dev.
-- **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings.
+- **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings. Text that looks sensitive may be skipped. An interrupted take can appear as a temporary recovered transcript until you dismiss it or quit.
 - **Provider keys** last for the session by default. **Remember key** uses OS-backed encryption where available. Other users of your OS login may still be able to access saved content.
 - **Projects & memory** can use a brief and up to two relevant excerpts from the selected or uniquely matched project. Project settings and up to 32 saved excerpts per project are plain text in the app data directory. Project context stays out of message, social and raw modes.
 - **Wiki filing** is optional. An accepted agent prompt can create a Markdown note under `projects/gloss/inbox/` in a folder you select. Synced folders can share these files. Clearing dictations or removing a project leaves existing notes in place.

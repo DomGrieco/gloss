@@ -12,10 +12,9 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import type { ShortcutGrant } from '../core/recording'
 import { starter } from '../core/library'
 import { memoryFor, resolveContext, sensitive } from '../core/context'
-import { validateSettings, type Settings, type Profile, type Rewrite, type Destination } from '../core/schema'
+import { validateSettings, type Settings, type Profile, type Rewrite } from '../core/schema'
 import { Mark, Modal, PackIcon, type Save } from './common'
 import { Providers, useCatalog } from './Providers'
 import { Dictations } from './Dictations'
@@ -61,14 +60,14 @@ function App({
   const [notice, setNotice] = useState('')
   const [shortcut, setShortcut] = useState(false)
   const [models, setModels] = useState<string[]>([])
-  const [request, setRequest] = useState<{ example?: string; app?: Destination; grant?: ShortcutGrant }>()
+  const [request, setRequest] = useState<string>()
   const [editing, setEditing] = useState(false)
   const notification = useRef<number | undefined>(undefined)
   const workspace = useRef<HTMLElement>(null)
   const [lastAccepted, setLastAccepted] = useState<Rewrite>()
   const selected = settings.profiles.find((p) => p.id === settings.active)!
   const studio = useStudio(selected, revision, settings.microphone)
-  const profile = studio.busy ? studio.recordingProfile : selected
+  const profile = page === 'studio' && studio.busy ? studio.recordingProfile : selected
   const cloud =
     typeof profile.speech !== 'string' || (profile.style !== 'verbatim' && typeof profile.model !== 'string')
   const packs = [...starter, ...settings.installed]
@@ -98,6 +97,10 @@ function App({
     setCreating(create)
   }
   const save: Save = async (candidate, wikiToken) => {
+    if (studio.busy) {
+      notify('Finish this dictation before changing settings.')
+      return false
+    }
     try {
       const valid = validateSettings(candidate, starter)
       // Switch immediately, before the next input or shortcut. The main
@@ -137,10 +140,10 @@ function App({
   const choose = (active: string) => {
     void save({ ...settings, active })
   }
-  const changeProfile = (patch: Partial<Profile>) => {
-    void save({
+  const changeProfile = (patch: Partial<Profile>, profileId = selected.id) => {
+    return save({
       ...settings,
-      profiles: settings.profiles.map((p) => (p.id === profile.id ? { ...p, ...patch } : p)),
+      profiles: settings.profiles.map((p) => (p.id === profileId ? { ...p, ...patch } : p)),
     })
   }
   const runExample = (text: string) => {
@@ -150,7 +153,7 @@ function App({
   }
   const example = (text: string) => {
     if (studio.text.trim()) {
-      setRequest({ example: text })
+      setRequest(text)
       return
     }
     runExample(text)
@@ -195,45 +198,31 @@ function App({
     }
     notify(status.join(' · '))
   }
-  const beginShortcut = (app?: Destination, grant?: ShortcutGrant) => {
-    const matched = grant ? settings.profiles.find((p) => p.id === grant.profileId) : selected
-    if (!matched || (grant && grant.revision !== latest.current)) {
-      if (grant) window.gloss.endShortcut(grant.id, true)
-      if (app?.token) window.gloss.releaseTarget(app.token)
-      notify('Your settings changed. Start recording again.')
-      return
-    }
-    void studio.record(app, true, matched, grant)
-  }
+  useEffect(() =>
+    window.gloss.onNavigate((dest) => {
+      if (!editing && !document.querySelector('dialog[open]') && (!studio.busy || dest === 'studio'))
+        navigate(dest)
+    })
+  )
   useEffect(() =>
     window.gloss.onShortcut((app, grant) => {
-      if (
-        document.querySelector('dialog[open],[data-recording-shortcut]') ||
-        editing ||
-        saveFailed ||
-        studio.busy
-      ) {
+      const matched = grant ? settings.profiles.find((p) => p.id === grant.profileId) : selected
+      const valid = !!matched && (!grant || grant.revision === latest.current)
+      if (!valid || document.querySelector('[data-recording-shortcut]') || saveFailed || studio.busy) {
         if (app?.token) window.gloss.releaseTarget(app.token)
-        if (grant) window.gloss.endShortcut(grant.id, !studio.busy)
+        if (grant) window.gloss.endShortcut(grant.id, !valid || saveFailed ? 'settings' : 'cancel')
         if (studio.isRecording) void studio.record()
         return
       }
-      navigate('studio')
-      if (studio.text.trim() && (!studio.result || lastAccepted !== studio.result)) {
-        setRequest({ app, grant })
-        window.gloss.reveal()
-        return
-      }
-      beginShortcut(app, grant)
+      void studio.record(app, true, matched, grant, editing || !!document.querySelector('dialog[open]'))
     })
   )
-  const dismissRequest = () => {
-    if (request?.app?.token) window.gloss.releaseTarget(request.app.token)
-    if (request?.grant) window.gloss.endShortcut(request.grant.id, false)
-    setRequest(undefined)
-  }
+  const dismissRequest = () => setRequest(undefined)
   const protect =
-    studio.busy || editing || (!!studio.text.trim() && (!studio.result || studio.result !== lastAccepted))
+    studio.busy ||
+    editing ||
+    !!studio.recoveries.length ||
+    (!!studio.text.trim() && (!studio.result || studio.result !== lastAccepted))
   useEffect(() => {
     window.gloss.protectDraft(protect)
   }, [protect])
@@ -322,7 +311,7 @@ function App({
           </button>
         </div>
       </aside>
-      <main ref={workspace}>
+      <main ref={workspace} inert={studio.shortcutActive && page !== 'studio'}>
         {!readable && (
           <p role="alert" className="error">
             Settings couldn’t be read. Your saved file is unchanged. Changes here won’t persist.
@@ -355,10 +344,18 @@ function App({
             setProject={(project) => void save({ ...settings, project })}
             accept={accept}
             editProfile={() => navigate('profiles')}
+            manageProviders={() => navigate('providers')}
             onExample={example}
           />
         )}
-        {page === 'dictations' && <Dictations notify={notify} />}
+        {page === 'dictations' && (
+          <Dictations
+            notify={notify}
+            busy={studio.busy}
+            recoveries={studio.recoveries}
+            dismiss={studio.dismissRecovery}
+          />
+        )}
         {page === 'library' && (
           <Library
             key={pack}
@@ -386,7 +383,12 @@ function App({
           />
         )}
         {page === 'providers' && (
-          <Providers {...providerData} {...{ settings, notify }} profiles={() => navigate('profiles')} />
+          <Providers
+            {...providerData}
+            {...{ settings, notify }}
+            profiles={() => navigate('profiles')}
+            useWriter={(id, model) => changeProfile({ model, shareProject: false }, id)}
+          />
         )}
         {page === 'projects' && <Projects {...{ settings, save, notify }} />}
       </main>
@@ -399,7 +401,7 @@ function App({
         </div>
       )}
       {request && (
-        <Modal title="Start a new prompt?" onClose={dismissRequest}>
+        <Modal title="Try this example?" onClose={dismissRequest}>
           <p>This replaces your current transcript and draft. Copy anything you want to keep first.</p>
           <footer className="actions">
             <button className="secondary" onClick={dismissRequest}>
@@ -409,11 +411,10 @@ function App({
               className="primary"
               onClick={() => {
                 setRequest(undefined)
-                if (request.example) runExample(request.example)
-                else beginShortcut(request.app, request.grant)
+                runExample(request)
               }}
             >
-              {request.example ? 'Use example' : 'Start recording'}
+              Use example
             </button>
           </footer>
         </Modal>

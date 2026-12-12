@@ -20,6 +20,8 @@ import {
   X,
 } from 'lucide-react'
 import {
+  BUNDLED,
+  BUNDLED_NAME,
   MAX_CHARS,
   MAX_OUTPUT,
   styleNames,
@@ -52,6 +54,7 @@ type Props = {
   choose: (id: string) => void
   changeProfile: (patch: Partial<Profile>) => void
   editProfile: () => void
+  manageProviders: () => void
   onExample: (s: string) => void
   setProject: (id: string) => void
   setMicrophone: (id: string | undefined) => void
@@ -419,6 +422,7 @@ export function Studio({
   choose,
   changeProfile,
   editProfile,
+  manageProviders,
   onExample,
   setProject,
   setMicrophone,
@@ -445,9 +449,12 @@ export function Studio({
     },
   }
   const [config, setConfig] = useState(false)
-  const [clear, setClear] = useState(false)
+  const [previous, setPrevious] = useState<{ text: string; result?: Rewrite }>()
   const active = selectedTerms(profile, packs).length
   const hasText = !!s.text.trim()
+  useEffect(() => {
+    if (hasText) setPrevious(undefined)
+  }, [hasText])
   const [short, setShort] = useState(!!s.result || s.phase === 'refining')
   useEffect(() => {
     if (s.result || s.phase === 'refining') setShort(true)
@@ -458,7 +465,7 @@ export function Studio({
   }, [s.liveText, s.isRecording])
   const compact = short && hasText && !s.isRecording
   const raw = profile.style === 'verbatim'
-  const showResult = s.result && !s.busy
+  const showResult = s.result && (!s.busy || editing)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (editing || saveFailed || document.querySelector('dialog[open],.result-editor')) return
@@ -500,6 +507,23 @@ export function Studio({
         </div>
       </header>
       <Where profile={profile} connections={connections} />
+      {!raw && typeof profile.model === 'string' && (
+        <div className="writer-route" inert={editing || s.busy}>
+          <span title={profile.model === BUNDLED ? BUNDLED_NAME : profile.model}>
+            {profile.model === BUNDLED ? BUNDLED_NAME : profile.model} · Local writing
+          </span>
+          <button
+            className="link"
+            onClick={
+              connections.some((p) => p.ready && p.models.some((m) => m.purpose === 'rewrite'))
+                ? editProfile
+                : manageProviders
+            }
+          >
+            Use an API
+          </button>
+        </div>
+      )}
       <section
         className={'capture' + (compact ? ' compact' : '') + (s.isRecording ? ' recording' : '')}
         ref={capture}
@@ -555,7 +579,15 @@ export function Studio({
           {compact && !s.isRecording && (
             <header className="row between">
               <h3>Your transcript</h3>
-              <button className="ghost small" disabled={s.busy} onClick={() => setClear(true)}>
+              <button
+                className="ghost small"
+                disabled={s.busy}
+                onClick={() => {
+                  setPrevious({ text: s.text, result: s.result })
+                  s.change('')
+                  requestAnimationFrame(() => field.current?.focus())
+                }}
+              >
                 <Plus size={15} />
                 New prompt
               </button>
@@ -644,7 +676,7 @@ export function Studio({
                 )}
               </button>
             )}
-            {s.busy && !s.isRecording && (
+            {s.busy && !s.isRecording && s.phase !== 'saving' && (
               <button className="ghost" onClick={s.cancel}>
                 <X size={15} />
                 Cancel
@@ -687,6 +719,21 @@ export function Studio({
           setEditing={setEditing}
         />
       )}
+      {previous && !s.busy && !hasText && !s.result && (
+        <div className="row gap-8 undo-draft" role="status">
+          <span>New prompt started.</span>
+          <button
+            className="link"
+            onClick={() => {
+              s.change(previous.text)
+              s.setResult(previous.result)
+              setPrevious(undefined)
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
       {!s.busy && !hasText && !s.result && (
         <section className="examples" inert={saveFailed}>
           <h2>Try an example</h2>
@@ -710,26 +757,6 @@ export function Studio({
           <footer className="actions">
             <button className="primary" onClick={() => setConfig(false)}>
               Done
-            </button>
-          </footer>
-        </Modal>
-      )}
-      {clear && (
-        <Modal title="Start a new prompt?" onClose={() => setClear(false)}>
-          <p>Copy anything you want to keep. This clears the current transcript and result.</p>
-          <footer className="actions">
-            <button className="secondary" onClick={() => setClear(false)}>
-              Cancel
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                s.change('')
-                setClear(false)
-                requestAnimationFrame(() => field.current?.focus())
-              }}
-            >
-              New prompt
             </button>
           </footer>
         </Modal>

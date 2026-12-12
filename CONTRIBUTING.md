@@ -25,16 +25,16 @@ node scripts/check-platform.mjs
 node scripts/check-desktop.mjs
 ```
 
-The last command exercises the actual registered shortcut callback with a test key binding, an isolated recorder window, cancellation and profile restoration. It requires a graphical session. On a headless Linux machine, use `xvfb-run -a node scripts/check-desktop.mjs`.
+The last command exercises the actual registered shortcut callback with a test key binding, an isolated recorder window, tray navigation, cancellation during startup and profile restoration. It requires a graphical session. On a headless Linux machine, use `xvfb-run -a node scripts/check-desktop.mjs`.
 
-For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. Manually running [Desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) exercises this path on all three platforms. Hosted Macs use `espeak-ng` so the test works without installed system voices. The test checks live text before Stop, release during microphone startup and hold-to-talk on both mic buttons. It also checks cancellation after a full segment with live text disabled.
+For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. Manually running [Desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) exercises this path on all three platforms. Hosted Macs use `espeak-ng` so the test works without installed system voices. The test checks live text before Stop, release during microphone startup and hold-to-talk on both mic buttons. It also checks a hidden Studio, tray copy, pointer proximity, timed dismissal, and cancellation after a full segment with live text disabled. On Mac, manually verify insertion using a disposable editor with synthetic content. Check both an unchanged field and a focus change. Never exercise automatic insertion against a personal workspace.
 
 ```sh
 node scripts/setup.mjs --speech-check
 node scripts/check-desktop.mjs --speech
 ```
 
-For a release check, select **Build and test the packaged app** when running the workflow. Each runner downloads all five model files, builds a platform bundle and launches its executable for the recorder test. The workflow keeps the bundles on the temporary runners and publishes no binaries.
+For a release check, select **Build and test the packaged app** when running the workflow. Each runner downloads all five model files, builds a platform bundle and launches its executable for the recorder test. The workflow keeps the bundles on the temporary runners and publishes no binaries. The Mac packaging step signs the Electron helpers, frameworks and app locally, then recursively verifies Gloss and the separately signed Hex app.
 
 After the full setup, run `npm run eval` for curated term selection and abstention cases. On macOS, `npm run smoke` exercises the microphone worklet with synthesized speech, both local ASR models, a loopback provider, isolated project memory, a temporary wiki and domain pack exchange. It may request public catalog metadata. Use `GLOSS_APP` to point to a packaged executable, or `GLOSS_TEST_WAV` to supply a synthetic sample with the same order-retry scenario.
 

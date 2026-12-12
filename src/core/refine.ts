@@ -2,7 +2,8 @@ import { modelTitle } from '../core/providers'
 import { BUNDLED, BUNDLED_NAME, type Profile, type Pack, type Rewrite } from './schema'
 import { recall, resolveContext, messageBody } from './context'
 import { editShort, literal, type Runner } from './editor'
-import { organize } from './structured'
+import { compose } from './compose'
+import { organize, withoutHesitations } from './structured'
 
 export type { Runner, Completion } from './editor'
 export async function refine(
@@ -19,7 +20,8 @@ export async function refine(
   if (literal(transcript)) return { text: transcript, used: [], engine: '', reason: 'literal', route }
   const engine = profile.model === BUNDLED ? BUNDLED_NAME : modelTitle(profile.model)
   try {
-    const body = messageBody(transcript, route.style)
+    const body =
+      route.style === 'prompt' ? withoutHesitations(transcript) : messageBody(transcript, route.style)
     const scoped = await recall(context, body, runner.embed)
     const resolved = {
       ...profile,
@@ -29,9 +31,13 @@ export async function refine(
     const structured =
       route.style === 'prompt' && (transcript.split(/\s+/u).length >= 85 || transcript.length > 650)
     const result =
-      structured || body.length > 3500
-        ? await organize(body, resolved, packs, runner, signal, scoped, progress, structured)
-        : await editShort(body, resolved, packs, runner, signal, scoped, progress)
+      typeof resolved.model !== 'string'
+        ? await compose(body, resolved, packs, runner, signal, scoped, progress)
+        : structured || body.length > 3500
+          ? await organize(body, resolved, packs, runner, signal, scoped, progress, structured)
+          : await editShort(body, resolved, packs, runner, signal, scoped, progress)
+    if (result.reason === 'guarded' && (route.style === 'prompt' || typeof resolved.model !== 'string'))
+      return { ...result, text: transcript, route: scoped.route }
     if (body !== transcript && (result.reason === 'guarded' || result.reason === 'unchanged')) {
       return { ...result, text: body, reason: 'refined', route: scoped.route }
     }

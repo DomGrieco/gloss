@@ -84,6 +84,12 @@ function dot(a: readonly number[], b: readonly number[]) {
   return ab / (Math.sqrt(aa * bb) || 1)
 }
 
+// These are the only strings that may enter the reusable vector cache.
+// The input comes from the selected dictionary, never a recording.
+export function dictionaryTexts(entry: Entry) {
+  return [entry.example, entry.term + '. ' + entry.definition] as const
+}
+
 // Index examples as well as definitions. A speaker may describe a symptom
 // without saying any word in the formal name. No transcript vectors are cached.
 export async function rank(
@@ -110,8 +116,9 @@ export async function rank(
     signal?.throwIfAborted()
     if (termForms(entry).test(text)) continue
     const tokens = words(`${entry.term} ${entry.example} ${entry.definition}`)
-    const vector = await embed(entry.example, true)
-    const definition = await embed(`${entry.term}. ${entry.definition}`, true)
+    const [example, meaning] = dictionaryTexts(entry)
+    const vector = await embed(example, true)
+    const definition = await embed(meaning, true)
     const sound = keyOf(entry.term).replace(/[ -]/g, '').replace(/[dt]/g, 't').replace(/[bp]/g, 'p')
     let best = -1,
       evidence = '',

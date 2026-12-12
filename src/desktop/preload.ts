@@ -18,8 +18,14 @@ const api: Bridge = {
   refine: (text, id, revision, destination, grant) =>
     ipcRenderer.invoke('refine', text, id, revision, destination, grant),
   recorder: (state) => ipcRenderer.send('recorder', state),
-  reveal: () => ipcRenderer.send('reveal'),
-  endShortcut: (id, review) => ipcRenderer.send('end-shortcut', id, review),
+  onNavigate: (callback) => {
+    const listener = (_: unknown, page: Parameters<typeof callback>[0]) => callback(page)
+    ipcRenderer.on('navigate', listener)
+    return () => {
+      ipcRenderer.off('navigate', listener)
+    }
+  },
+  endShortcut: (id, status) => ipcRenderer.send('end-shortcut', id, status),
   onRecorder: (callback) => {
     const listener = (_: unknown, ...args: Parameters<typeof callback>) => callback(...args)
     ipcRenderer.on('recorder-action', listener)

@@ -17,7 +17,7 @@ import {
 import { destinationFor, messageBody, memoryFor, recall, resolveContext } from '../src/core/context'
 import { checkOutput, preservesDetails, chooseTerms } from '../src/core/editor'
 import { refine, type Runner } from '../src/core/refine'
-import { rank, termPattern } from '../src/core/match'
+import { dictionaryTexts, rank, termPattern } from '../src/core/match'
 import { assemble, batches, restoreParts, sectionFor, uniquePassages } from '../src/core/structured'
 import { chunks, pcmWave } from '../src/core/audio'
 import { WikiInbox } from '../src/desktop/wiki'
@@ -80,6 +80,24 @@ test('pack imports reject settings, hidden text, tags, oversized inputs, repeate
     /missing pack/
   )
 })
+test('recording can prepare the vocabulary index using only reusable dictionary text', async () => {
+  const profile = defaults(starter).profiles[0]
+  const entries = selectedTerms(profile, starter).slice(0, 4)
+  const dictionary = entries.flatMap(dictionaryTexts)
+  const cached: string[] = []
+  const live: string[] = []
+  await rank('A customer tried the button twice.', entries, async (text, reusable) => {
+    if (reusable) cached.push(text)
+    else live.push(text)
+    return [1, 0]
+  })
+  assert.deepEqual(cached, dictionary)
+  assert.ok(live.length > 0)
+  assert.ok(live.every((q) => !dictionary.includes(q)))
+  assert.deepEqual(selectedTerms({ ...profile, vocabulary: false }, starter).flatMap(dictionaryTexts), [])
+  assert.deepEqual(selectedTerms({ ...profile, style: 'verbatim' }, starter).flatMap(dictionaryTexts), [])
+})
+
 test('literal matching accepts spelling variants and treats a term as data', () => {
   assert.ok(termPattern('bit-for-bit').test('Bit–for–bit identical'))
   assert.ok(termPattern('N+1 queries').test('N+1 queries'))
@@ -397,7 +415,7 @@ test('a refused first edit does not trigger another billed request', async () =>
     runner,
     signal
   )
-  assert.equal(calls, 2)
+  assert.equal(calls, 1)
   assert.equal(result.reason, 'guarded')
 })
 

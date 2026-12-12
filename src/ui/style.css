@@ -54,7 +54,7 @@
     letter-spacing: -0.038em;
   }
   h1 {
-    font-size: clamp(33px, 3.45vw, 43px);
+    font-size: clamp(30px, 2.95vw, 36px);
     text-wrap: balance;
   }
   h2 {
@@ -322,7 +322,7 @@
 @layer layout {
   .shell {
     display: grid;
-    grid-template-columns: clamp(211px, 21.2vw, 258px) 1fr;
+    grid-template-columns: clamp(215px, 21vw, 250px) minmax(0, 1fr);
     height: 100dvh;
     overflow: hidden;
   }
@@ -346,8 +346,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 53px 10px 26px;
-    font-size: 33px;
+    padding: 48px 10px 22px;
+    font-size: 31px;
     letter-spacing: -0.055em;
     font-weight: 595;
     -webkit-app-region: drag;
@@ -368,7 +368,7 @@
     gap: 11px;
     font-size: 13.5px;
     font-weight: 490;
-    height: 39px;
+    height: 37px;
     border-radius: 8px;
     padding: 0 12px;
     min-width: 0;
@@ -406,7 +406,7 @@
     overscroll-behavior: contain;
   }
   .pack-nav button {
-    height: 36px;
+    height: 34px;
     color: var(--ink);
     font-size: 12.8px;
     font-weight: 450;
@@ -447,7 +447,7 @@
   .page {
     width: 100%;
     max-width: 1110px;
-    padding: clamp(40px, 6.6vh, 70px) clamp(28px, 4.7vw, 72px) 48px;
+    padding: clamp(40px, 5.9vh, 62px) clamp(28px, 4.5vw, 68px) 32px;
     margin: auto;
   }
   .page-head {
@@ -455,7 +455,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    margin: 0 0 clamp(21px, 3.55vh, 38px);
+    margin: 0 0 clamp(19px, 3vh, 32px);
   }
   .profile-picker,
   .project-picker {
@@ -546,14 +546,14 @@
   }
   .audio-stage {
     background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 3%, var(--paper)), var(--paper) 85%);
-    padding: clamp(16px, 3.7vh, 44px) 0 24px;
+    padding: clamp(16px, 2.9vh, 36px) 0 20px;
   }
   .sound {
     display: grid;
     align-items: center;
     justify-items: center;
     position: relative;
-    height: clamp(112px, 17vh, 188px);
+    height: clamp(112px, 15.5vh, 176px);
   }
   .sound > * {
     grid-area: 1/1;
@@ -624,9 +624,11 @@
     border: 0;
     border-radius: 5px;
   }
-  .input-device select:hover {
-    background: var(--soft);
-    color: var(--ink);
+  @media (hover: hover) {
+    .input-device select:hover {
+      background: var(--soft);
+      color: var(--ink);
+    }
   }
   .recording .source:disabled {
     color: var(--ink);
@@ -709,7 +711,7 @@
     color: var(--blue);
   }
   .examples {
-    margin-top: clamp(25px, 4.5vh, 48px);
+    margin-top: clamp(22px, 3.7vh, 40px);
   }
   .examples-grid {
     display: grid;
@@ -722,7 +724,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 17px 18px 20px;
+    padding: 15px 18px 17px;
     border-radius: 14px;
     white-space: normal;
   }
@@ -1489,13 +1491,13 @@
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
-      --bg: #1a1b1e;
-      --side: #16171a;
-      --paper: #222429;
+      --bg: #191a20;
+      --side: #15161b;
+      --paper: #22242c;
       --ink: #f2f2f5;
       --muted: #b6bac4;
       --faint: #a3a7af;
-      --line: #3a3d46;
+      --line: #393b46;
       --subtle: #34363d;
       --soft: #2a2d34;
       --hover: #292c34;
@@ -1506,7 +1508,10 @@
       --warn: #ff8387;
       --disabled: #45518b;
       --art: #303b5c;
-      --shade: 0 2px 5px #0001;
+      --shade: 0 1px 3px #05081817, inset 0 1px #ffffff04;
+    }
+    .sound-art {
+      filter: brightness(1.4) saturate(0.84);
     }
     .primary,
     .toggle[aria-checked='true'],
@@ -1514,7 +1519,7 @@
       background: #475fe4;
     }
     .primary:disabled {
-      color: #c4c9ed;
+      color: #d4d9f5;
     }
     .danger,
     .recording .mic {
@@ -1534,11 +1539,47 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .mic-ring {
+      transform: none !important;
+    }
     *,
     *::before,
     *::after {
       transition: none !important;
       animation: none !important;
     }
+  }
+}
+@layer studio {
+  .writer-route,
+  .undo-draft {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .writer-route {
+    margin: -12px 0 16px;
+  }
+  .writer-route span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .undo-draft {
+    margin: 12px 0 0;
+  }
+}
+@layer forms {
+  select.pill-delay {
+    width: auto;
+    flex-shrink: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    font-size: 13px;
   }
 }

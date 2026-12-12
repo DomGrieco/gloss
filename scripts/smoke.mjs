@@ -40,9 +40,19 @@ const options = {
 }
 let app, page, mockServer
 const errors = []
-async function start() {
+async function start(restart = false) {
   app = await _electron.launch(options)
   page = await app.firstWindow()
+  if (restart) {
+    await page.waitForLoadState()
+    const visible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())
+    if (process.platform !== 'linux') assert.equal(visible, false, 'Reopening should start in the tray')
+    await app.evaluate(({ app }) => {
+      app.emit('second-instance')
+    })
+    await page.waitForFunction(() => !document.hidden)
+    console.log('Reopened Studio from the background')
+  }
   page.setDefaultTimeout(9000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (msg) => {
@@ -91,7 +101,7 @@ const result = async () => {
 }
 const clear = async () => {
   await click('New prompt')
-  await page.getByRole('dialog').getByRole('button', { name: 'New prompt' }).click()
+  assert.equal(await page.locator('dialog[open]').count(), 0)
 }
 try {
   await start()
@@ -394,7 +404,7 @@ try {
   assert.ok((await page.locator('.memory p').innerText()).includes('reorder saved stops'))
   await click('Close')
   await app.close()
-  await start()
+  await start(true)
   const persisted = await page.evaluate(async () => (await window.gloss.load()).settings)
   assert.equal(persisted.installed[0].vocabulary[1].term, 'J-cut')
   assert.equal(persisted.profiles.at(-1).name, 'Review')
@@ -468,9 +478,8 @@ try {
       const body = JSON.parse(input)
       const data = JSON.parse(body.messages[1].content)
       vendorCalls.push(data)
-      const output = data.glossary
-        ? { selected: [] }
-        : { text: data.transcript.replace('Um, please', 'Please') }
+      assert.ok(Array.isArray(data.glossary))
+      const output = { text: data.transcript.replace('Um, please', 'Please') }
       respond({ choices: [{ message: { content: JSON.stringify(output) }, finish_reason: 'stop' }] })
     })
   })
@@ -560,7 +569,7 @@ try {
   assert.equal(vendorCalls.length, before)
   assert.equal(audioRequests, 2)
   await app.close()
-  await start()
+  await start(true)
   assert.equal(await page.evaluate(async () => (await window.gloss.catalog()).connections[0].ready), false)
   await fill('Your transcript', 'Um, please write this test note.')
   await click('Refine prompt')

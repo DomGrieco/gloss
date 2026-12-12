@@ -41,7 +41,7 @@ if (process.platform === 'darwin') {
     execFileSync('/usr/bin/ditto', ['-x', '-k', '.cache/hex.zip', 'vendor/hex'])
   }
   await check(bin, release.binarySha)
-  execFileSync('/usr/bin/codesign', ['--verify', '--strict', 'vendor/hex/Hex.app'])
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', 'vendor/hex/Hex.app'])
   execFileSync(
     'xcrun',
     ['swiftc', '-swift-version', '6', '-O', 'native/Foreground.swift', '-o', 'vendor/foreground'],

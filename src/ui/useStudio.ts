@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAX_CHARS, type Destination, type Profile, type Rewrite } from '../core/schema'
-import { RecordingQueue, type ShortcutGrant } from '../core/recording'
+import { forInsertion, RecordingQueue, type ShortcutGrant, type ShortcutEnd } from '../core/recording'
 import { chunks } from '../core/audio'
 import { startRecording, decodeAudio, type Recording } from './record'
 
-type Phase = 'ready' | 'asking' | 'recording' | 'transcribing' | 'refining'
+export type Recovery = { id: string; text: string; name: string }
+type Phase = 'ready' | 'asking' | 'recording' | 'transcribing' | 'refining' | 'saving'
 type Take = {
   id: string
   signal: AbortSignal
@@ -22,6 +23,8 @@ type Take = {
   duration?: number
   mic?: boolean
   refining?: boolean
+  preserve?: boolean
+  sealed?: boolean
 }
 export function useStudio(profile: Profile, revision: string, microphone?: string) {
   const [text, setText] = useState('')
@@ -31,6 +34,14 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   const [result, setResult] = useState<Rewrite>()
   const [resultProfile, setResultProfile] = useState<Profile>()
   const [historyWarning, setHistoryWarning] = useState('')
+  const [recoveries, setRecoveries] = useState<Recovery[]>([])
+  const dismissRecovery = (id: string) => setRecoveries((entries) => entries.filter((item) => item.id !== id))
+  const recover = (take: Take) => {
+    const partial = take.heard.join(' ').trim()
+    if (!partial || !take.grant) return
+    const entry = { id: take.id, text: partial, name: take.profile.name }
+    setRecoveries((items) => [entry, ...items.filter((i) => i.id !== entry.id)].slice(0, 25))
+  }
   const [phase, setPhase] = useState<Phase>('ready')
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
@@ -44,6 +55,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     },
     [destination?.token]
   )
+  const savedTake = useRef<Rewrite | undefined>(undefined)
   const active = useRef<Take | undefined>(undefined)
   const controller = useRef<AbortController | undefined>(undefined)
   const busy = phase !== 'ready'
@@ -74,12 +86,15 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     setHistoryWarning('')
     return op.signal
   }
-  function finish(signal: AbortSignal, review = true) {
+  function finish(signal: AbortSignal, status: ShortcutEnd = 'failed') {
     if (controller.current?.signal !== signal) return
     const take = active.current
     take?.press?.abort()
-    if (take?.mic) window.gloss.recorder(null)
-    if (take?.grant) window.gloss.endShortcut(take.grant.id, review)
+    if (take?.grant) {
+      if (status === 'incomplete' || status === 'failed') recover(take)
+      window.gloss.endShortcut(take.grant.id, status)
+      if (take.preserve && take.app?.token) window.gloss.releaseTarget(take.app.token)
+    } else if (take?.mic) window.gloss.recorder(null)
     active.current = undefined
     controller.current = undefined
     setPhase('ready')
@@ -96,14 +111,14 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   }
   function cancel() {
     const op = controller.current
-    if (!op) return
+    if (!op || active.current?.sealed) return
     const take = active.current
     op.abort()
     window.gloss.cancel()
     if (take?.mic && !take.refining) {
       if (take.app?.token && take.app !== destination) window.gloss.releaseTarget(take.app.token)
     }
-    finish(op.signal, !!take?.refining)
+    finish(op.signal, 'cancel')
   }
   async function run(
     draft = text,
@@ -112,7 +127,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     take?: Take
   ) {
     if (!signal) return
-    let inserted = false
+    let status: ShortcutEnd = 'failed'
     try {
       if (!draft.trim()) return
       if (take) take.refining = true
@@ -121,12 +136,18 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       const used = take?.profile ?? profile
       const output = await window.gloss.refine(draft, used.id, revision, app ?? undefined, take?.grant?.id)
       if (signal.aborted) return
-      inserted = !!output.inserted
-      if (output.inserted !== undefined) setDestination(undefined)
-      setResultProfile(used)
-      setResult({ ...output, revision })
-      if (take?.mic && take.duration)
-        void window.gloss
+      status = 'complete'
+      const next = { ...output, revision }
+      if (!take?.preserve) {
+        if (output.inserted !== undefined) setDestination(undefined)
+        setResultProfile(used)
+        setResult(next)
+      }
+      if (take?.mic && take.duration) {
+        take.sealed = true
+        setPhase('saving')
+        setProgress('Saving dictation…')
+        await window.gloss
           .history({
             type: 'add',
             entry: {
@@ -136,15 +157,27 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
               app: take.app?.name,
               seconds: take.duration,
               transcript: take.heard.join(' '),
-              draft: output.text,
+              draft: forInsertion(output, used),
             },
           })
-          .then((view) => setHistoryWarning(view.warning ?? ''))
-          .catch(() => setHistoryWarning('Couldn’t add this dictation to history. Your draft is still here.'))
+          .then((view) => {
+            if (!take.preserve && view.items.some((item) => item.id === take.id)) savedTake.current = next
+            setHistoryWarning(view.warning ?? '')
+          })
+          .catch(() => {
+            if (take.preserve) recover(take)
+            setHistoryWarning(
+              take.preserve
+                ? 'History unavailable. Look in Dictations for the recovered transcript.'
+                : 'Couldn’t add this dictation to history. Your draft is still here.'
+            )
+          })
+      }
     } catch {
-      if (!signal.aborted) setError('Couldn’t refine this prompt. Your original is still here.')
+      if (!signal.aborted && !take?.preserve)
+        setError('Couldn’t refine this prompt. Your original is still here.')
     } finally {
-      finish(signal, !inserted)
+      finish(signal, status)
     }
   }
 
@@ -153,10 +186,12 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     app = destination,
     fresh = false,
     selected = profile,
-    grant?: ShortcutGrant
+    grant?: ShortcutGrant,
+    preserve = false
   ): Take {
     return (active.current = {
-      id: crypto.randomUUID(),
+      id: grant?.id ?? crypto.randomUUID(),
+      preserve,
       signal,
       queue: new RecordingQueue(signal),
       profile: selected,
@@ -225,11 +260,11 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     const { signal } = take
     await take.queue.finish()
     if (signal.aborted) return
-    if (take.mic && take.heard.length) {
+    if (take.mic && take.heard.length && !take.preserve) {
       setText([take.base, ...take.heard].filter(Boolean).join(' '))
       setResult(undefined)
       setDestination(take.app)
-    } else if (take.mic && take.app?.token && take.app !== destination) {
+    } else if (take.mic && !take.heard.length && take.app?.token && take.app !== destination) {
       window.gloss.releaseTarget(take.app.token)
     }
     if (take.problem) setError(take.problem + ' The recording could not be completed.')
@@ -247,7 +282,14 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
         setError('The full transcript is here. Split it into smaller prompts before refining.')
       else return run(draft, signal, take.app ?? null, take)
     }
-    finish(signal)
+    finish(
+      signal,
+      take.heard.length
+        ? 'incomplete'
+        : take.problem || take.interrupted || take.failed
+          ? 'interrupted'
+          : 'empty'
+    )
   }
   async function transcribe(file: Blob) {
     const signal = begin('transcribing', 'Reading audio…')
@@ -283,15 +325,24 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     take.duration = device.seconds()
     await complete(take)
   }
-  async function record(app?: Destination, fresh = false, selected = profile, grant?: ShortcutGrant) {
+  async function record(
+    app?: Destination,
+    fresh = false,
+    selected = profile,
+    grant?: ShortcutGrant,
+    preserve = false
+  ) {
     if (isRecording) return stop()
     const signal = begin('asking', 'Waiting for microphone…')
     if (!signal) {
-      if (grant) window.gloss.endShortcut(grant.id, false)
+      if (grant) window.gloss.endShortcut(grant.id, 'cancel')
       if (app?.token) window.gloss.releaseTarget(app.token)
       return
     }
-    const take = newTake(signal, app, fresh, selected, grant)
+    // The shortcut is a separate take. Do not replace typed text, an
+    // edited result, or another unsaved draft even if this take succeeds.
+    const keep = preserve || (!!grant && !!text.trim() && (!result || result !== savedTake.current))
+    const take = newTake(signal, app, fresh, selected, grant, keep)
     take.mic = true
     if (fresh) take.app = app
     setLevel(0)
@@ -318,13 +369,13 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       }, 100)
     } catch {
       if (app?.token) window.gloss.releaseTarget(app.token)
-      if (!signal.aborted)
+      if (!signal.aborted && !take.preserve)
         setError(
           microphone
             ? 'Selected microphone unavailable. Choose another input or check microphone access.'
             : 'Microphone unavailable. Check microphone access for Gloss or import an audio file.'
         )
-      finish(signal)
+      finish(signal, 'unavailable')
     }
   }
   // Start on press so we don't wait out the hold threshold before listening.
@@ -419,6 +470,8 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       seconds,
       level,
       recording: isRecording,
+      starting: phase === 'asking',
+      sealed: phase === 'saving',
       message: (isRecording ? caption : progress).slice(0, 120),
       text: p.live === false ? '' : [...take.heard.slice(-2), partial].filter(Boolean).join(' ').slice(-1200),
       external: typeof p.speech !== 'string' || (p.style !== 'verbatim' && typeof p.model !== 'string'),
@@ -427,9 +480,12 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   return {
     text,
     liveText,
+    shortcutActive: !!capture?.grant,
     caption,
     recordingProfile,
     historyWarning,
+    recoveries,
+    dismissRecovery,
     resultProfile,
     result,
     change,

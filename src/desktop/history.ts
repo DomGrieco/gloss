@@ -16,6 +16,10 @@ export class DictationHistory {
   private items: Dictation[] = []
   private file: string
   private persistent = false
+  private latestId?: string
+  get latest() {
+    return this.latestId ? this.items.find((item) => item.id === this.latestId) : undefined
+  }
   private readable = true
   private pending = Promise.resolve()
   constructor(
@@ -31,6 +35,7 @@ export class DictationHistory {
       if (Buffer.byteLength(plain) > maxPlain) throw new Error()
       this.items = onDisk.parse(JSON.parse(plain)).items
       this.persistent = true
+      this.latestId = this.items[0]?.id
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.readable = false
     }
@@ -68,6 +73,7 @@ export class DictationHistory {
         return this.view()
       }
       if (action.type === 'add') {
+        this.latestId = undefined
         const e = action.entry
         if (sensitive(e.transcript) || sensitive(e.draft))
           return this.view('Skipped history because the dictation may contain private information.')
@@ -77,6 +83,8 @@ export class DictationHistory {
       else items = []
       if (this.persistent) await this.commit(items)
       this.items = items
+      if (action.type === 'add') this.latestId = action.entry.id
+      else if (!this.latest) this.latestId = undefined
       return this.view()
     })
     this.pending = op.then(

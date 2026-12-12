@@ -3,7 +3,16 @@ import type { Completion } from '../core/editor'
 import { modelTitle, connectionIssue } from '../core/providers'
 import { utilityProcess } from 'electron'
 import { join } from 'node:path'
-import { BUNDLED, BUNDLED_NAME, type Context, type Pack, type Profile, type Rewrite } from '../core/schema'
+import { dictionaryTexts } from '../core/match'
+import {
+  BUNDLED,
+  BUNDLED_NAME,
+  selectedTerms,
+  type Context,
+  type Pack,
+  type Profile,
+  type Rewrite,
+} from '../core/schema'
 
 // One foreground request. Inference never blocks window events. Kill only
 // our own child on cancellation, timeout or close, including native model loads.
@@ -14,6 +23,45 @@ export class RewriteHost {
     private vendor: string,
     private connections: Connections
   ) {}
+
+  private worker() {
+    if (!this.child) {
+      const child = utilityProcess.fork(
+        join(import.meta.dirname, 'worker.mjs'),
+        [join(this.vendor, 'models')],
+        { serviceName: 'Gloss local model', stdio: 'ignore' }
+      )
+      this.child = child
+      // A speculative worker can fail before a foreground job owns it.
+      child.once('error', () => {
+        if (this.child === child) this.child = undefined
+      })
+      child.once('exit', () => {
+        if (this.child === child) this.child = undefined
+      })
+    }
+    return this.child
+  }
+
+  // Prepare only local dictionary vectors. No recording, memory, app
+  // context or credentials go to this process until a rewrite is requested.
+  prepare(profile: Profile, packs: Pack[]) {
+    if (typeof profile.model === 'string' || !profile.vocabulary) return
+    const dictionary = selectedTerms(profile, packs).flatMap(dictionaryTexts)
+    if (!dictionary.length) return
+    try {
+      this.worker().postMessage({ dictionary })
+      clearTimeout(this.idle)
+      this.idle = setTimeout(() => this.stop(), 120000)
+    } catch {
+      // Normal editing can recreate a worker if preparation failed.
+      this.stop()
+    }
+  }
+
+  keepWarm() {
+    this.idle?.refresh()
+  }
 
   run(
     text: string,
@@ -33,19 +81,9 @@ export class RewriteHost {
     if (profile.style === 'verbatim')
       return Promise.resolve({ ...fallback, reason: 'raw', engine: '', route: context.route })
     clearTimeout(this.idle)
+    this.idle = undefined
     signal.throwIfAborted()
-    if (!this.child) {
-      const child = utilityProcess.fork(
-        join(import.meta.dirname, 'worker.mjs'),
-        [join(this.vendor, 'models')],
-        { serviceName: 'Gloss local model', stdio: 'ignore' }
-      )
-      this.child = child
-      child.once('exit', () => {
-        if (this.child === child) this.child = undefined
-      })
-    }
-    const child = this.child
+    const child = this.worker()
     return new Promise<Rewrite>((resolve, reject) => {
       let problem: string | undefined
       let closed = false
@@ -99,6 +137,7 @@ export class RewriteHost {
   }
   stop() {
     clearTimeout(this.idle)
+    this.idle = undefined
     this.child?.kill()
     this.child = undefined
   }

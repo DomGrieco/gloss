@@ -15,6 +15,7 @@ import {
 import { BUNDLED, BUNDLED_NAME, SPEECH, type Profile, type Settings, type SpeechEngine } from '../core/schema'
 import {
   connectionFor,
+  suggestedWriter,
   kinds,
   labelFor,
   providers,
@@ -54,7 +55,12 @@ export function useCatalog() {
   return { catalog, update }
 }
 type Catalog = ReturnType<typeof useCatalog>
-type Props = Catalog & { settings: Settings; notify: Notice; profiles: () => void }
+type Props = Catalog & {
+  settings: Settings
+  notify: Notice
+  profiles: () => void
+  useWriter: (profileId: string, model: RemoteModel) => Promise<boolean>
+}
 type Manage = { kind: Kind; existing?: Connection }
 function Badge({ kind }: { kind: Kind }) {
   return (
@@ -272,7 +278,8 @@ function Connect({
   )
 }
 
-export function Providers({ catalog, update, notify, profiles, settings }: Props) {
+export function Providers({ catalog, update, notify, profiles, settings, useWriter }: Props) {
+  const current = settings.profiles.find((p) => p.id === settings.active)!
   const [target, setTarget] = useState<Manage>()
   const [busy, setBusy] = useState('')
   const [remove, setRemove] = useState<Connection>()
@@ -320,8 +327,8 @@ export function Providers({ catalog, update, notify, profiles, settings }: Props
         </button>
       </header>
       <p className="intro">
-        Connect a service, then choose a model for each voice profile. Gloss refreshes connected model lists
-        daily while it’s open.
+        Connect a writing model to refine transcripts while keeping speech recognition on this device. Choose
+        separate models for each voice profile.
       </p>
       {catalog.error && (
         <p className="error" role="alert">
@@ -330,6 +337,8 @@ export function Providers({ catalog, update, notify, profiles, settings }: Props
       )}
       {!remove && !add && issue}
       {catalog.connections.map((p) => {
+        const fast =
+          current.style !== 'verbatim' && typeof current.model === 'string' ? suggestedWriter(p) : undefined
         const active = settings.profiles.filter((v) =>
           [v.speech, v.model].some((s) => typeof s !== 'string' && s.connection === p.id)
         )
@@ -384,6 +393,32 @@ export function Providers({ catalog, update, notify, profiles, settings }: Props
                 </button>
               </div>
             </div>
+            {fast && (
+              <div className="quick-writer row between">
+                <div>
+                  <strong>{fast.name}</strong>
+                  <p>
+                    Send the transcript and relevant terms to {p.name} for rewriting. Project context stays
+                    off. API charges may apply.
+                  </p>
+                </div>
+                <button
+                  className="primary"
+                  disabled={!!busy}
+                  onClick={async () => {
+                    setBusy(p.id)
+                    try {
+                      if (await useWriter(current.id, { connection: p.id, id: fast.id }))
+                        notify(current.name + ' now uses ' + fast.name + '.')
+                    } finally {
+                      setBusy('')
+                    }
+                  }}
+                >
+                  Use for {current.name}
+                </button>
+              </div>
+            )}
             {!!active.length && <p className="hint">Used by {active.map((v) => v.name).join(', ')}</p>}
             {p.problem && <p className="error">{p.problem} Your previous model list is still available.</p>}
             <div className="row between provider-meta">
@@ -590,7 +625,7 @@ export function ModelPicker({
         <p>
           {speech
             ? 'Gloss will send your audio to this provider in short segments as you record or import.'
-            : 'Gloss will send the transcript and relevant vocabulary to this provider. Project context starts off. Longer drafts and term selection can use multiple requests.'}
+            : 'Gloss will send the transcript and relevant vocabulary to this provider. Project context starts off. Long transcripts are split across requests.'}
         </p>
         <p className="hint">This applies to {profile.name}. Provider charges may apply.</p>
         <footer className="actions">

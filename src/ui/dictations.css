@@ -41,8 +41,22 @@
   color: var(--ink);
   border-radius: 10px;
 }
-.history-text:hover {
-  background: var(--side);
+@media (hover: hover) {
+  .history-text:hover {
+    background: var(--side);
+  }
+}
+.recovery textarea {
+  background: var(--soft);
+  color: var(--ink);
+  resize: vertical;
+  min-height: 96px;
+  padding: 12px;
+  margin: 12px 0;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  user-select: text;
 }
 .history-text span {
   font-size: 15px;

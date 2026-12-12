@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { defaults, validateSettings, type Rewrite } from '../src/core/schema'
+import { defaultPillSeconds, fadeMs, nearPill, PillLifetime, resultForPill } from '../src/core/pill'
+const settings = defaults([])
+const profile = settings.profiles[0]
+const draft: Rewrite = {
+  text: 'Use idempotent retries for checkout.',
+  engine: 'test',
+  reason: 'refined',
+  used: [
+    {
+      term: 'Idempotency',
+      forms: ['idempotent'],
+      definition: 'Repeated requests have the same effect as one request.',
+      example: 'Retry a checkout.',
+      evidence: 'never charge twice',
+      packId: 'checkout',
+    },
+  ],
+}
+test('the completed pill only exposes matched text and definitions', () => {
+  const result = resultForPill('take', profile, draft, true)
+  assert.equal(result.message, 'Copied to clipboard')
+  assert.equal(result.terms.length, 1)
+  const span = result.terms[0]
+  assert.equal(result.text.slice(span.start, span.end), 'idempotent')
+  assert.equal(span.definition, draft.used[0].definition)
+  assert.equal('evidence' in span, false)
+  assert.equal('example' in span, false)
+  assert.equal(resultForPill('take', profile, { ...draft, text: 'Plain English.' }, false).terms.length, 0)
+  assert.equal(resultForPill('take', profile, { ...draft, inserted: true }, false).message, 'Inserted')
+  assert.equal(resultForPill('take', profile, { ...draft, reason: 'guarded' }, false).warning, true)
+})
+test('the pointer can approach or read a result indefinitely and reverse the fade', () => {
+  const panel = { x: -500, y: 300, width: 450, height: 190 }
+  assert.equal(nearPill({ x: -515, y: 285 }, panel), true)
+  assert.equal(nearPill({ x: -60, y: 525 }, panel), false)
+  const life = new PillLifetime(defaultPillSeconds, 0)
+  assert.equal(life.phase(9999, false), 'visible')
+  assert.equal(life.phase(10000, false), 'fading')
+  assert.equal(life.phase(10050, true), 'visible')
+  assert.equal(life.phase(90000, true), 'visible')
+  assert.equal(life.phase(99999, false), 'visible')
+  assert.equal(life.phase(100000, false), 'fading')
+  assert.equal(life.phase(100000 + fadeMs, false), 'hidden')
+  assert.equal(new PillLifetime(0, 0).phase(8_000_000, false), 'visible')
+})
+test('existing profiles get a ten-second result and opt-in insertion is unchanged', () => {
+  const prior = validateSettings(settings, [])
+  assert.equal(prior.pillSeconds ?? defaultPillSeconds, 10)
+  assert.equal(prior.profiles[0].autoInsert, undefined)
+  for (const value of [0, 3, 10, 60])
+    assert.equal(validateSettings({ ...settings, pillSeconds: value }, []).pillSeconds, value)
+  for (const value of [-1, 0.5, 121, '10'])
+    assert.throws(() => validateSettings({ ...settings, pillSeconds: value }, []))
+  assert.throws(() => validateSettings({ ...settings, startInTray: 'yes' }, []))
+})
