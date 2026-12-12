@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { WikiInbox } from './wiki'
 import { bindShortcuts, foreground, releaseAll, releaseTarget, returnTo } from './shortcut'
 import { resolveContext } from '../core/context'
-import { MAX_CHARS, MAX_OUTPUT, SAMPLE_RATE, type Delivery } from '../core/schema'
+import { MAX_CHARS, MAX_OUTPUT, SAMPLE_RATE, type Delivery, type Rewrite } from '../core/schema'
 import { starter } from '../core/library'
 import { Preferences } from './storage'
 import { localModels } from './ollama'
@@ -39,6 +39,15 @@ import { resultForPill, defaultPillSeconds } from '../core/pill'
 import { GlossTray } from './tray'
 import { RecorderWindow } from './recorder-window'
 import { RewriteHost } from './rewrite-host'
+import {
+  ScreenTake,
+  localText,
+  screenTarget,
+  takeInfo,
+  SelectionError,
+  type ScreenInput,
+} from './screen-take'
+import { pickScreen } from './screen-picker'
 
 const vendor = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'vendor')
 const html = join(import.meta.dirname, '../ui/index.html')
@@ -72,6 +81,7 @@ let shortcuts = { ready: false, unavailable: [] as string[] }
 let listening = false
 let granting: AbortController | undefined
 let recordingId: string | undefined
+let recordingAccounts: ReturnType<Connections['snapshot']> | undefined
 function warmLiveText() {
   if (active || closing) return
   const p = prefs.current.profiles.find((item) => item.id === (grant?.profileId ?? prefs.current.active))
@@ -93,7 +103,27 @@ function reveal(page?: TrayPage) {
 const recorder = new RecorderWindow(
   (id, action) => win?.webContents.send('recorder-action', id, action),
   () => reveal(),
-  () => reveal('dictations')
+  () => reveal('dictations'),
+  async (id, escape, changed) => {
+    // Studio can start recording while its optimistic profile change is saving.
+    // Keep recording available, but don't advertise a recipient until it commits.
+    if (!(await pendingSave) || closing || recordingId !== id) return
+    const profile = prefs.current.profiles.find(
+      (item) => item.id === (grant?.profileId ?? prefs.current.active)
+    )
+    if (!profile) return
+    const target = screenTarget(profile, connections.view().connections, process.platform === 'darwin')
+    if (!target) return
+    return new ScreenTake(
+      id,
+      profile.id,
+      revision,
+      target,
+      (writer, signal) => pickScreen(writer, signal, escape),
+      process.platform === 'darwin' ? localText(vendor) : undefined,
+      changed
+    )
+  }
 )
 function showNotice(message: string) {
   recorder.finish(
@@ -103,6 +133,7 @@ function showNotice(message: string) {
   updateTray()
 }
 function revoke() {
+  recorder.clearSelections()
   clearTimeout(grantTimeout)
   grant = undefined
   completed = undefined
@@ -292,6 +323,7 @@ function register() {
     const result = completed
     revoke()
     recordingId = undefined
+    recordingAccounts = undefined
     if (status === 'complete' && result && result.id === id)
       recorder.finish(result, prefs.current.pillSeconds ?? defaultPillSeconds)
     else if (typeof status === 'string' && Object.hasOwn(shortcutErrors, status))
@@ -305,7 +337,10 @@ function register() {
     if (state?.id && state.id !== recordingId) warmLiveText()
     const wasRecording = recorder.phase === 'recording'
     recorder.update(state)
-    recordingId = recorder.captureId
+    if (recordingId !== recorder.captureId) {
+      recordingId = recorder.captureId
+      recordingAccounts = recordingId ? connections.snapshot() : undefined
+    }
     if (!active && !closing && recorder.phase === 'recording') {
       if (!wasRecording) {
         const profile = prefs.current.profiles.find(
@@ -353,6 +388,7 @@ function register() {
   const speechJob = (preview: boolean) => (audio: unknown, id: unknown, expected: unknown, key: unknown) =>
     job(
       async (signal) => {
+        const accounts = recordingAccounts ?? connections.snapshot()
         if (!(audio instanceof Float32Array) || !audio.length || audio.length > 30 * SAMPLE_RATE)
           throw new Error('Invalid recording')
         try {
@@ -369,7 +405,13 @@ function register() {
             }
           try {
             return {
-              transcript: await connections.transcribe(profile.speech, audio, signal, profile.language),
+              transcript: await connections.transcribe(
+                profile.speech,
+                audio,
+                signal,
+                profile.language,
+                accounts
+              ),
             }
           } catch (e) {
             return { transcript: '', problem: connectionIssue(e) }
@@ -382,8 +424,9 @@ function register() {
     )
   handle('preview', speechJob(true))
   handle('transcribe', speechJob(false))
-  handle('refine', (text, id, expected, destination, key) =>
+  handle('refine', (text, id, expected, destination, key, microphone) =>
     job(async (signal) => {
+      const accounts = recordingAccounts ?? connections.snapshot()
       if (!(await pendingSave)) throw new Error('Settings changed')
       const profile = authorizedProfile(id, expected, key)
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_CHARS)
@@ -397,14 +440,43 @@ function register() {
         .optional()
         .parse(key ? grant?.destination : destination)
       const context = resolveContext(text, profile, prefs.current.projects, prefs.current.project, app)
-      const output = await rewrite.run(
-        text,
-        profile,
-        [...starter, ...prefs.current.installed],
-        signal,
-        progress,
-        context
-      )
+      let screen: ScreenInput | undefined
+      let readFailed = false
+      if (microphone !== undefined) {
+        const take = takeInfo.parse(microphone)
+        if (key !== undefined && key !== take.id) throw new Error('Invalid recording')
+        const selections = recorder.screenTake
+        if (selections) {
+          try {
+            screen = await selections.consume(take, profile.id, revision, text.length, signal)
+            if (screen.cues.length) context.screen = screen.cues
+          } catch (error) {
+            if (!(error instanceof SelectionError)) throw error
+            readFailed = true
+          }
+        }
+      }
+      signal.throwIfAborted()
+      const output: Rewrite = readFailed
+        ? {
+            reason: 'unavailable',
+            text,
+            used: [],
+            engine: '',
+            route: context.route,
+            issue: 'selection',
+            problem: 'Couldn’t read the screen selection. Your transcript is still here.',
+          }
+        : await rewrite.run(
+            text,
+            profile,
+            [...starter, ...prefs.current.installed],
+            signal,
+            progress,
+            context,
+            screen?.images,
+            accounts
+          )
       signal.throwIfAborted()
       if (!key || grant?.id !== key || expected !== revision) return output
       const target = grant.destination

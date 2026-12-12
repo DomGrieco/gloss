@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { languagesFor } from './languages'
+import type { ScreenCue } from './screen-cues'
 import type { HistoryAction, Recent } from './history'
 import type { RecorderAction, RecorderState, ShortcutGrant, ShortcutEnd, TrayPage } from './recording'
 import { validateProfileBindings } from './profiles'
@@ -140,7 +141,13 @@ export type Route = {
   projectName?: string
   evidence?: string[]
 }
-export type Context = { route: Route; withheld?: boolean; brief?: string; memories?: Memory[] }
+export type Context = {
+  route: Route
+  withheld?: boolean
+  brief?: string
+  memories?: Memory[]
+  screen?: ScreenCue[]
+}
 export const settingsSchema = z.strictObject({
   schema: z.literal('gloss.settings/1'),
   active: id,
@@ -248,6 +255,7 @@ export type Rewrite = {
   engine: string
   route?: Route
   retained?: number
+  reviewSelection?: boolean
   sections?: number
   problem?: string
   issue?: RewriteIssue
@@ -279,7 +287,8 @@ export type Bridge = {
     profileId: string,
     revision: string,
     destination?: Destination,
-    grant?: string
+    grant?: string,
+    take?: { id: string; seconds: number; prefix: number }
   ) => Promise<Rewrite>
   returnDraft: (token: string, text: string, insert: boolean) => Promise<Delivery>
   releaseTarget: (token: string) => void

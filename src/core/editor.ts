@@ -1,4 +1,6 @@
 import { modelTitle } from '../core/providers'
+import { screenInput, type ScreenCue } from './screen-cues'
+import { sensitive } from './context'
 import { z } from 'zod'
 import { rank, shortlist, termForms, type Candidate, type Embed } from './match'
 import {
@@ -14,6 +16,7 @@ import {
 
 export interface Completion {
   task: 'choose' | 'edit' | 'organize'
+  imageSlots?: number[]
   size?: number
   system: string
   user: string
@@ -122,8 +125,10 @@ export function instruction(
   candidates: Candidate[],
   context?: Context
 ): Completion {
+  const screen = screenInput(context?.screen)
   return {
     task: 'edit',
+    imageSlots: screen.slots,
     system: [
       voice[profile.style] ?? voice.prompt,
       fidelity,
@@ -132,9 +137,15 @@ export function instruction(
 Example terms ["lazy loading"]. Input "Hey so I'd like images to only load if I scroll over to them. Don't change any formats." Output {"text":"Use lazy loading to load images only when they come into view. Don't change any formats."}
 Example terms ["rate limiting"]. Input "Can we cap the number of calls per minute?" Output {"text":"Can we use rate limiting to cap the number of calls per minute?"}`
         : 'Stay close to the original wording. Add no technical vocabulary.',
+      ...(screen.instruction ? [screen.instruction] : []),
       'Return a JSON object with one field, "text", containing the entire rewritten draft.',
     ].join('\n'),
-    user: JSON.stringify({ ...grounding(context), terms: candidates.map(({ term }) => term), transcript }),
+    user: JSON.stringify({
+      ...grounding(context),
+      ...screen.data,
+      terms: candidates.map(({ term }) => term),
+      transcript,
+    }),
     maxTokens: Math.min(6000, Math.max(256, Math.ceil(transcript.length * 0.8) + 160)),
   }
 }
@@ -366,19 +377,93 @@ export function preservesDetails(source: string, text: string, brief = false) {
   return true
 }
 
+// A button called “Save changes” isn't a new instruction to save. Compare
+// the original action and noun after removing only the exact visible label,
+// in a position licensed by “this button”, “that card”, etc. No fuzzy matches.
+function withoutPointedLabels(source: string, text: string, cues: ScreenCue[]) {
+  const labels = cues.flatMap((cue) => cue.labels ?? [])
+  if (!labels.length) return text
+  const pointed =
+    /\b(?:this|that|the selected|the highlighted) (button|link|tab|menu|card|field|event|column|row|cell|ticket|issue|error)\b/gi
+  const references = [...source.matchAll(pointed)]
+  if (references.length > cues.length) return text
+  for (const [reference, noun] of references) {
+    for (const label of labels) {
+      if (source.includes(label)) continue
+      const name = noun.toLowerCase()
+      if (/^(?:error|ticket|issue)$/.test(name)) {
+        const id = /^(error|ticket|issue) #?\d{1,8}(?=[:\s]|$)/i.exec(label)
+        if (id && id[1].toLowerCase() === name) {
+          const pattern = new RegExp('\\b' + id[0] + '\\b', 'i')
+          if (pattern.test(text)) {
+            text = text.replace(pattern, reference)
+            break
+          }
+        }
+      }
+      if (
+        !/^[\p{L}\p{N}][\p{L}\p{N} -]{0,40}$/u.test(label) ||
+        label.split(' ').length > 5 ||
+        /\b(?:and|or|then|only|ignore|must|please|always|all|instead)\b/i.test(label) ||
+        label.match(negative)
+      )
+        continue
+      // Commands can identify a control but cannot be attached as free prose.
+      const actions = instructions(label)
+      if (
+        actions.length &&
+        (!/^(button|link|menu|tab)$/.test(name) ||
+          actions.length !== 1 ||
+          !/^(save|send|submit|share|export|upload|remove|delete|enable|disable)( changes| draft| file| message| settings)?$/i.test(
+            label
+          ))
+      )
+        continue
+      const phrase = new RegExp(
+        '\\b(the|that|this) (?:' + label + '|"' + label + '"|“' + label + '”) ' + name + '\\b',
+        'i'
+      )
+      if (phrase.test(text)) {
+        text = text.replace(phrase, reference)
+        break
+      }
+    }
+  }
+  return text
+}
+
+export function verifiedScreenEdit(source: string, text: string, cues: ScreenCue[]) {
+  if (source === text) return true
+  // Multiple objects may be mentioned in a different order than selected.
+  // Do not guess which one the user meant, or treat a subtitle as the title.
+  const title = cues[0]?.labels?.[0]
+  return (
+    cues.length === 1 &&
+    !!title &&
+    withoutPointedLabels(source, text, [{ ...cues[0], labels: [title] }]) === source
+  )
+}
+
 export function checkOutput(
   transcript: string,
   raw: unknown,
   candidates: Candidate[],
   packs: Pack[],
   engine: string,
-  brief = false
+  brief = false,
+  cues?: ScreenCue[]
 ): Rewrite {
   const declined: Rewrite = { text: transcript, used: [], engine, reason: 'guarded' }
   const output = editResponse.safeParse(raw)
   if (!output.success) return declined
   const { text } = output.data
-  if (!preservesDetails(transcript, text, brief)) return declined
+  // A spoken email doesn't authorize a second private value from a screenshot.
+  if (cues?.length && text !== transcript && sensitive(text)) return declined
+  if (
+    !preservesDetails(transcript, text, brief) &&
+    (!cues?.length || !preservesDetails(transcript, withoutPointedLabels(transcript, text, cues), brief))
+  )
+    return declined
   const used = candidates.filter((c) => termForms(c).test(text))
   if (used.length > 3) return declined
   // Do not trust the model to self-report what it inserted. All new dictionary
@@ -418,11 +503,12 @@ export async function editShort(
   const request = instruction(transcript, profile, candidates, context)
   const output = await runner.complete(request, modelTitle(profile.model), signal)
   signal.throwIfAborted()
-  const result = checkOutput(transcript, output, candidates, packs, engine)
+  const result = checkOutput(transcript, output, candidates, packs, engine, false, context.screen)
   // A local model can merge a question into an imperative or omit a
   // constraint. Repair one sentence, with no second call to paid providers.
   if (
     typeof profile.model !== 'string' ||
+    context.screen?.length ||
     profile.style !== 'prompt' ||
     !candidates.length ||
     result.used.length ||

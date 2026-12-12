@@ -18,7 +18,10 @@ export function resultForPill(id: string, profile: Profile, output: Rewrite): Re
   const text = forInsertion(output, profile)
   const issue = issueFor(output)
   const warning =
-    !!issue || !!output.retained || (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
+    !!issue ||
+    !!output.retained ||
+    !!output.reviewSelection ||
+    (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
   const message = issue
     ? issueLabels[issue] + ' · Original kept'
     : output.delivery

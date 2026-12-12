@@ -8,14 +8,17 @@ const mac = process.platform === 'darwin'
 const hex = hexRelease()
 const binding = mac ? 'mac-arm64-metal' : (process.platform === 'win32' ? 'win-' : 'linux-') + process.arch
 const files = [join('vendor', 'hex', hex.executable), ...models.map((m) => join('vendor', 'models', m.name))]
-if (mac) files.push('vendor/foreground', 'assets/Gloss.icns')
+if (mac) files.push('assets/Gloss.icns')
 for (const path of files)
   await access(path).catch(() => {
     throw new Error('Missing ' + path + '. Run npm run setup first.')
   })
-// Keep the Swift helper and the desktop protocol in the same build. A prior
-// setup can leave a valid but stale executable after upgrading the source.
-if (mac) execFileSync(process.execPath, ['scripts/setup.mjs', '--runtime-only'], { stdio: 'inherit' })
+// Compile both helpers before checking for their outputs. A previous
+// installation may predate the text reader or use an older handoff protocol.
+if (mac) {
+  execFileSync(process.execPath, ['scripts/setup.mjs', '--runtime-only'], { stdio: 'inherit' })
+  files.push('vendor/foreground', 'vendor/selection-text')
+}
 const { version } = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'))
 const app = JSON.parse(await readFile('package.json', 'utf8'))
 const dirs = await packager({

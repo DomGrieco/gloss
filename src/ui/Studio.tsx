@@ -326,6 +326,7 @@ function Result({
         <div>
           {result.problem ||
             (result.delivery && deliveryMessages[result.delivery]) ||
+            (result.reviewSelection && 'Check details from the screen before copying.') ||
             notes[result.reason] ||
             (!result.used.length ? 'No new terms added.' : null)}
           {result.reason === 'unavailable' && (

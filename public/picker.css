@@ -1,0 +1,135 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  background: #171923;
+  color: #fbfbff;
+  font:
+    13px/1.42 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+#highlight {
+  position: fixed;
+  pointer-events: none;
+  outline: 2px solid #6679ff;
+  border-radius: 3px;
+  background: #6878ff12;
+  box-shadow:
+    0 0 0 3px #fff9,
+    0 0 0 200vmax #0f13262e;
+}
+.dragging #highlight {
+  background: transparent;
+  border-radius: 0;
+}
+#dimensions {
+  position: absolute;
+  display: none;
+  white-space: nowrap;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 7px;
+  color: white;
+  background: #2a3059;
+  border-radius: 6px;
+  top: calc(100% + 7px);
+}
+.dragging #dimensions {
+  display: block;
+}
+aside,
+button {
+  position: fixed;
+  top: 22px;
+  display: flex;
+  align-items: center;
+  background: #191b24f7;
+  border: 1px solid #ffffff36;
+  box-shadow:
+    0 6px 22px #070c2329,
+    0 1px 4px #070c232b;
+}
+aside {
+  pointer-events: none;
+  max-width: min(600px, 78vw);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  gap: 13px;
+  padding: 11px 18px 11px 15px;
+}
+aside.low {
+  top: auto;
+  bottom: 22px;
+}
+aside svg {
+  color: #a9b5ff;
+  flex-shrink: 0;
+}
+strong {
+  font-size: 14px;
+  font-weight: 590;
+  letter-spacing: -0.08px;
+}
+#recipient {
+  display: block;
+  margin-top: 2px;
+  color: #c9cee1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+button {
+  font: inherit;
+  color: inherit;
+  right: 22px;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+button:hover {
+  background: #34384a;
+}
+kbd {
+  font: inherit;
+  font-size: 11px;
+  color: #e1e4f5;
+  padding: 1px 5px;
+  background: #ffffff18;
+  border-radius: 4px;
+}
+.dragging aside,
+.dragging button {
+  visibility: hidden;
+}
+@media (max-width: 720px) {
+  aside {
+    left: 12px;
+    transform: none;
+    max-width: calc(100vw - 134px);
+  }
+  button {
+    right: 12px;
+  }
+}

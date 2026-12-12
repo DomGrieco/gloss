@@ -1,6 +1,7 @@
-import { ProviderError, type CatalogEntry } from '../../core/providers'
+import { ProviderError, supportsImages, type CatalogEntry } from '../../core/providers'
 import { pcmWave } from '../../core/audio'
 import { formatFor } from '../../core/formats'
+import { maxSelections } from '../../core/screen-cues'
 import { editResponse, type Completion } from '../../core/editor'
 import { obj, str } from './catalog'
 import { requestJson, withoutEcho, type Access, type Transport } from './http'
@@ -103,10 +104,27 @@ export async function completeOnline(
   access: Access,
   model: CatalogEntry,
   request: Completion,
-  signal: AbortSignal
+  signal: AbortSignal,
+  images: readonly string[] = []
 ) {
   if (model.purpose !== 'rewrite' || access.kind === 'deepgram')
     throw new ProviderError('Choose a text model for writing.')
+  if (images.length) {
+    if (request.task !== 'edit' || !supportsImages(access.kind, model))
+      throw new ProviderError('Choose a writing model that accepts images.', 'unavailable')
+    if (
+      images.length > maxSelections ||
+      images.some(
+        (data) =>
+          typeof data !== 'string' ||
+          data.length > 2_000_000 ||
+          !data.startsWith('/9j/') ||
+          data.length <= 4 ||
+          Buffer.from(data, 'base64').toString('base64') !== data
+      )
+    )
+      throw new ProviderError('Select up to three valid screen regions and try again.', 'request')
+  }
   const schema = schemaFor(request)
   const strict = model.format === 'schema'
   const system = strict
@@ -125,7 +143,15 @@ export async function completeOnline(
       path = '/models/' + encodeURIComponent(id) + ':generateContent'
       body = {
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: request.user }] }],
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: request.user },
+              ...images.map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })),
+            ],
+          },
+        ],
         generationConfig: {
           maxOutputTokens: budget,
           thinkingConfig,
@@ -140,7 +166,20 @@ export async function completeOnline(
         model: id,
         system,
         max_tokens: budget,
-        messages: [{ role: 'user', content: request.user }],
+        messages: [
+          {
+            role: 'user',
+            content: images.length
+              ? [
+                  { type: 'text', text: request.user },
+                  ...images.map((data) => ({
+                    type: 'image',
+                    source: { type: 'base64', media_type: 'image/jpeg', data },
+                  })),
+                ]
+              : request.user,
+          },
+        ],
         ...(strict ? { output_config: { format: { type: 'json_schema', schema } } } : {}),
       }
       break
@@ -150,7 +189,21 @@ export async function completeOnline(
       body = {
         model: id,
         instructions: system,
-        input: request.user,
+        input: images.length
+          ? [
+              {
+                role: 'user',
+                content: [
+                  { type: 'input_text', text: request.user },
+                  ...images.map((data) => ({
+                    type: 'input_image',
+                    image_url: 'data:image/jpeg;base64,' + data,
+                    detail: 'auto',
+                  })),
+                ],
+              },
+            ]
+          : request.user,
         max_output_tokens: budget,
         store: false,
         ...(strict
@@ -170,7 +223,18 @@ export async function completeOnline(
         model: id,
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: request.user },
+          {
+            role: 'user',
+            content: images.length
+              ? [
+                  { type: 'text', text: request.user },
+                  ...images.map((data) => ({
+                    type: 'image_url',
+                    image_url: { url: 'data:image/jpeg;base64,' + data },
+                  })),
+                ]
+              : request.user,
+          },
         ],
         max_tokens: budget,
         stream: false,

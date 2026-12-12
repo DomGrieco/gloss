@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
-import type { RecorderResult, RecorderState } from '../core/recording'
+import type { RecorderResult, RecorderState, SelectionView } from '../core/recording'
+import { maxSelections } from '../core/screen-cues'
 
 // No Studio bridge, network, or microphone here. Only the main process
 // supplies copyable results. Provider content is always inserted as text.
@@ -73,7 +74,96 @@ window.addEventListener('DOMContentLoaded', () => {
     button.addEventListener('click', () => show(true))
     return button
   }
+  const select = get('select') as HTMLButtonElement
+  const preview = get('selection-preview')
+  let previewTimer: number | undefined
+  let shown: string | undefined
+  let pinnedPreview = false
+  const clearPreview = () => {
+    clearTimeout(previewTimer)
+    shown = undefined
+    pinnedPreview = false
+    preview.replaceChildren()
+    preview.hidden = true
+  }
+  const leavePreview = () => {
+    clearTimeout(previewTimer)
+    if (!pinnedPreview) previewTimer = window.setTimeout(clearPreview, 240)
+  }
+  preview.addEventListener('mouseenter', () => clearTimeout(previewTimer))
+  preview.addEventListener('mouseleave', leavePreview)
+  select.addEventListener('click', (e) => {
+    if (e.isTrusted && id && !finished && !select.hidden && !select.disabled)
+      ipcRenderer.send('pill-select', id)
+  })
+  const selections = (view?: SelectionView) => {
+    clearPreview()
+    const captures = get('captures')
+    captures.replaceChildren()
+    select.hidden = !view
+    get('selections').hidden = !view?.items.length
+    get('selection-notice').hidden = !view?.notice
+    get('selection-notice').textContent = view?.notice ?? ''
+    get('sharing').textContent = ''
+    if (!view) return
+    const format = view.mode === 'image' ? 'Image' : 'Text'
+    const label = view.external ? format + ' to ' + view.recipient : 'Text on this Mac'
+    get('sharing').textContent = view.reading && view.mode === 'text' ? 'Reading text…' : label
+    get('sharing').title = label
+    select.disabled = view.reading || view.items.length >= maxSelections
+    select.title =
+      view.items.length >= maxSelections
+        ? 'Remove a selection to add another'
+        : 'Click an item or drag an area · ' + label
+    view.items.forEach(({ id: item, preview: thumbnail, text }, index) => {
+      const chip = document.createElement('div')
+      chip.className = 'crop'
+      const open = document.createElement('button')
+      open.setAttribute('aria-label', 'Preview selection ' + (index + 1))
+      const image = document.createElement('img')
+      image.src = 'data:image/jpeg;base64,' + thumbnail
+      image.alt = ''
+      image.draggable = false
+      open.append(image)
+      const show = (pin = false) => {
+        clearTimeout(previewTimer)
+        if (shown === item && pinnedPreview && pin) return clearPreview()
+        if (pinnedPreview && !pin) return
+        if (shown !== item) {
+          clearPreview()
+          shown = item
+          if (text) preview.textContent = text
+          else preview.append(image.cloneNode())
+          preview.hidden = false
+          preview.scrollTop = 0
+        }
+        pinnedPreview = pin
+      }
+      const hover = () => {
+        clearTimeout(previewTimer)
+        if (shown !== item) previewTimer = window.setTimeout(() => show(), 110)
+      }
+      open.addEventListener('mouseenter', hover)
+      open.addEventListener('focus', hover)
+      open.addEventListener('click', () => show(true))
+      open.addEventListener('blur', leavePreview)
+      chip.addEventListener('mouseleave', leavePreview)
+      const remove = document.createElement('button')
+      remove.textContent = '×'
+      remove.title = 'Remove selection ' + (index + 1)
+      remove.setAttribute('aria-label', remove.title)
+      remove.addEventListener('click', (e) => {
+        if (e.isTrusted && id && !finished) ipcRenderer.send('pill-select', id, item)
+      })
+      chip.append(open, remove)
+      captures.append(chip)
+    })
+  }
+  ipcRenderer.on('pill-selections', (_e, key, view?: SelectionView) => {
+    if (key === id && !finished) selections(view)
+  })
   function reset(next: string | undefined, done: boolean) {
+    selections()
     id = next
     finished = done
     lastHeight = 0

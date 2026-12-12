@@ -8,7 +8,10 @@ import { desktopFiles, hexRelease } from './assets.mjs'
 
 const release = hexRelease()
 for (const path of desktopFiles) await access(join('dist', path))
-if (process.platform === 'darwin') await access('vendor/foreground')
+if (process.platform === 'darwin') {
+  await access('vendor/foreground')
+  await access('vendor/selection-text')
+}
 
 // Exercise the embedded service without preparing weights or using a microphone.
 const root = await mkdtemp(join(tmpdir(), 'gloss-check-'))

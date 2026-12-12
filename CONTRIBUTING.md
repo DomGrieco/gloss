@@ -23,9 +23,12 @@ For a quick check after building, download just the native runtime and use a dis
 node scripts/setup.mjs --runtime-only
 node scripts/check-platform.mjs
 node scripts/check-desktop.mjs
+node scripts/check-selections.mjs
 ```
 
-The last command exercises the actual registered shortcut callback with a test key binding, an isolated recorder window, tray navigation, cancellation during startup and profile restoration. It requires a graphical session. On a headless Linux machine, use `xvfb-run -a node scripts/check-desktop.mjs`.
+The recorder check exercises the registered shortcut callback with a test key binding, an isolated recorder window, tray navigation, cancellation during startup and profile restoration. Both desktop commands require a graphical session. On a headless Linux machine prefix each with `xvfb-run -a`.
+
+The selection check uses a synthetic calendar, a fake microphone and a loopback writer. It replaces screen capture before picking anything. It checks the exact crop, cancellation, removal, one-time delivery and, on Mac, the native text reader. To review the picker and pill, set `GLOSS_TEST_SHOTS` to a temporary directory. Use only synthetic screens in test artifacts.
 
 For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. Manually running [Desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) exercises this path on all three platforms. Hosted Macs use `espeak-ng` so the test works without installed system voices. The test checks live text before Stop, release during microphone startup and hold-to-talk on both mic buttons. It also checks a hidden Studio, tray copy, pointer proximity, timed dismissal, and cancellation after a full segment with live text disabled. Never exercise automatic insertion against a personal workspace.
 
@@ -34,7 +37,7 @@ node scripts/setup.mjs --speech-check
 node scripts/check-desktop.mjs --speech
 ```
 
-On Mac, rebuild the native helper with `node scripts/setup.mjs --runtime-only` after changing Swift. With Accessibility access for the runner, use `node scripts/check-insertion.mjs` to check field recognition in a disposable Electron editor. To test a real paste, save anything you need from the clipboard first. **The following check replaces the system clipboard with synthetic text.** It checks the text in the editor, a blocked paste and changes of app, field, selection or caret. It also checks that the editor never submits the text. Use `GLOSS_APP` to run against a packaged helper.
+On Mac, rebuild the native helpers with `node scripts/setup.mjs --runtime-only` after changing Swift. With Accessibility access for the runner, use `node scripts/check-insertion.mjs` to check field recognition in a disposable Electron editor. To test a real paste, save anything you need from the clipboard first. **The following check replaces the system clipboard with synthetic text.** It checks the text in the editor, a blocked paste and changes of app, field, selection or caret. It also checks that the editor never submits the text. Use `GLOSS_APP` to run against a packaged helper.
 
 ```sh
 node scripts/check-insertion.mjs --replace-clipboard

@@ -153,7 +153,14 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       setPhase('refining')
       setProgress('Preparing…')
       const used = take?.profile ?? profile
-      const output = await window.gloss.refine(draft, used.id, revision, app ?? undefined, take?.grant?.id)
+      const output = await window.gloss.refine(
+        draft,
+        used.id,
+        revision,
+        app ?? undefined,
+        take?.grant?.id,
+        take?.mic ? { id: take.id, seconds: take.duration ?? 0, prefix: take.base.length } : undefined
+      )
       if (signal.aborted) return
       status = 'complete'
       const next = { ...output, revision }

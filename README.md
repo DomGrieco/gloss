@@ -34,7 +34,7 @@ npm run setup
 npm start
 ```
 
-Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.2/`. The Mac build is signed locally and has no Apple notarization.
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.4.0/`. The Mac build is signed locally and has no Apple notarization.
 
 The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
@@ -56,6 +56,22 @@ The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions
 - **Check the field · Copy if needed** means the editor didn’t confirm the change. If the text is missing, click **Copy** in the pill before pasting. Gloss never retries an uncertain edit.
 
 On Windows and Linux, enable **Copy automatically**, then paste when ready. Interruptions, failed rewrites and flagged results require review.
+
+### Point at the screen while speaking
+
+<p align="center"><img src="docs/images/selection.png" width="450" alt="Gloss previews the text of a selected calendar event while recording a request to move it"></p>
+
+Say “Move this event to Friday and keep the attendees unchanged.” Select the **Launch review** event and Gloss can put its name in your draft. You still decide what to send. Gloss doesn’t change your calendar.
+
+1. While recording, choose **Select** on the floating pill. A still of the desktop appears while the microphone keeps its current state. Check the destination shown in the picker.
+2. Move over the item and click the highlight, or drag a box around exactly what you want. **Cancel** or a right-click closes just the picker. Escape does the same when available.
+3. Hover over a thumbnail to inspect it, click to pin the preview, or use **×** to remove it. You can attach up to three selections. Stop recording to refine. For a long dictation, select near the moment you mention each item.
+
+A single verified label substitution such as “this event” → “the Launch review event” can insert automatically on Mac. For broader changes, multiple selections or an unverified label, the pill asks you to **Review before pasting**. Read the draft and use **Copy** when ready.
+
+On Mac, allow Gloss under [System Settings → Privacy & Security → Screen & System Audio Recording](https://support.apple.com/en-am/guide/mac-help/mchld6aa7d23/mac). Accessibility is a separate permission for automatic insertion. If macOS asks you to reopen Gloss, finish the current recording first.
+
+Writers that accept images get just the selected crops. With a text-only writer on Mac, Gloss reads up to 2,000 characters per crop using Apple Vision on the device and passes the recognized text to that writer. On Windows and Linux, **Select** requires an image-capable writer. On Wayland, the desktop may ask you to choose a display first. Raw dictation skips screen selection.
 
 ### Recover a dictation
 
@@ -111,7 +127,7 @@ A fresh installation starts with local speech and Qwen3 4B writing. Existing sel
 1. Choose **Automatic** in Studio and click **Use an API** or open **Providers**. Select **Google Gemini**.
 2. Enter your Gemini API key in Gloss. **Remember key** is optional. Click **Connect** to fetch the model list.
 3. Review the model and data sharing details, then choose **Use for Automatic** if a suggested Flash model is available. You can also choose any available writing model in **Voice profiles → Post-processing model**. Keep **Transcription model** on Cohere or Parakeet to keep audio local.
-4. Try a short example first. A writing provider receives the transcript and candidate vocabulary. Project sharing stays off on the quick setup path. API usage may incur charges. A missing key or failed request leaves the original available for review.
+4. Try a short example first. A writing provider receives the transcript, candidate vocabulary and any selections you attach. Project sharing stays off on the quick setup path. API usage may incur charges. A missing key or failed request leaves the original available for review.
 
 Gemini counts reasoning and text toward the same [output limit](https://aistudio.google.com/docs/thinking#token-limits). Gloss uses low reasoning on Gemini 4 Neon, Hydrogen, Carbon, Argon and Gemini 3.8 Flash, and reserves extra space for the draft within the model’s advertised limit.
 
@@ -119,8 +135,9 @@ Use **Providers** to add other services. Gloss refreshes connected catalogs when
 
 ## Privacy and storage
 
-- **Local by default.** The recorder uses microphone input. It does not capture meetings, system audio, window contents, browser URLs or clipboard contents. App matching on Mac uses the foreground app's name and bundle ID. The insertion helper checks the app, window, field and selection range. Clipboard managers may retain copied drafts, including those pasted into web editors.
-- **External models are optional.** A selected speech service receives finalized audio segments, which may be sent during a long recording. A selected writing service receives transcript text and candidate terms. Cancel cannot retract completed requests. Project context requires separate opt-in for remote writing. Catalog metadata requests carry no dictation or provider credentials to models.dev.
+- **Local by default.** Gloss uses microphone input. It doesn’t record system audio, read your clipboard or monitor your display in the background. App matching on Mac uses the foreground app's name and bundle ID. The insertion helper checks the app, window, field and selection range. Clipboard managers may retain copied drafts, including those pasted into web editors.
+- **Screen selections are optional.** Only **Select** takes a still. The full display stays local while you pick. Check each crop for private information before stopping. Gloss doesn’t save the images or attach them again on retry. Words used in the resulting draft can remain in Dictations, project memory or exported notes.
+- **External models are optional.** A selected speech service receives finalized audio segments, which may be sent during a long recording. A selected writing service receives transcript text, candidate terms and any selected images or recognized text used for the rewrite. Each selection goes with one passage after Stop. Cancel cannot retract completed requests. Project context requires separate opt-in for remote writing. Catalog metadata requests carry no dictation or provider credentials to models.dev.
 - **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings. Text that looks sensitive may be skipped. An interrupted take can appear as a temporary recovered transcript until you dismiss it or quit.
 - **Provider keys** last for the session by default. **Remember key** uses OS-backed encryption where available. Other users of your OS login may still be able to access saved content.
 - **Projects & memory** can use a brief and up to two relevant excerpts from the selected or uniquely matched project. Project settings and up to 32 saved excerpts per project are plain text in the app data directory. Project context stays out of message, social and raw modes.

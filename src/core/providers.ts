@@ -51,9 +51,32 @@ export const catalogEntry = z.strictObject({
   inputPrice: z.number().nonnegative().optional(),
   outputPrice: z.number().nonnegative().optional(),
   format: z.enum(['schema', 'json', 'text']).optional(),
+  imageInput: z.boolean().optional(),
   manual: z.boolean().optional(),
 })
 export type CatalogEntry = z.infer<typeof catalogEntry>
+// Older saved catalogs lack modalities. Only infer support on first-party endpoints.
+export function supportsImages(kind: Kind, model: CatalogEntry): boolean {
+  if (kind === 'deepgram' || model.purpose !== 'rewrite') return false
+  if (model.imageInput !== undefined) return model.imageInput
+  switch (kind) {
+    case 'gemini':
+      return /^gemini-(?:4-(?:neon|hydrogen|carbon|argon)|(?:1\.5|2\.0|2\.5|3(?:\.[1568])?)-(?:flash(?:-lite)?|pro))(?:-preview)?(?:-\d{3})?$/.test(
+        model.id
+      )
+    case 'anthropic':
+      return /^claude-(?:3(?:-[57])?-(?:opus|sonnet|haiku)|(?:opus|sonnet|haiku)-4(?:-[0-9])?)(?:-latest|-\d{8})?$/.test(
+        model.id
+      )
+    case 'openai':
+      return /^(?:gpt-(?:4o|4\.1|5(?:\.\d)?|6\.2-astra)(?:-mini|-nano|-pro)?|o3|o4-mini)(?:-\d{4}-\d{2}-\d{2})?$/.test(
+        model.id
+      )
+    default:
+      return false
+  }
+}
+
 export const connectionSchema = z.strictObject({
   id: connectionId,
   kind: z.enum(kinds),
@@ -148,6 +171,7 @@ export function normalizeBase(value: string, kind: Kind) {
 // Only these categories may accompany a saved dictation. Keep provider
 // payloads, request IDs and account details out of history and the pill.
 export const rewriteIssue = z.enum([
+  'selection',
   'limit',
   'blocked',
   'incomplete',

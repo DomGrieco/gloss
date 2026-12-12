@@ -66,9 +66,12 @@ export const desktopFiles = [
   'desktop/main.mjs',
   'desktop/preload.cjs',
   'desktop/recorder-preload.cjs',
+  'desktop/picker-preload.cjs',
   'desktop/worker.mjs',
   'ui/index.html',
   'ui/recorder.html',
   'ui/recorder.css',
+  'ui/picker.html',
+  'ui/picker.css',
   'ui/speech-worklet.js',
 ]

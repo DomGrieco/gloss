@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gloss selection</title>
+    <link rel="stylesheet" href="./picker.css" />
+  </head>
+  <body>
+    <canvas aria-label="Click a highlighted item or drag to select an area"></canvas>
+    <div id="highlight" hidden><span id="dimensions"></span></div>
+    <aside>
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.7"
+        aria-hidden="true"
+      >
+        <path
+          d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M10 10l4 11 2-5 5-2-11-4z"
+        />
+      </svg>
+      <div>
+        <strong>Click a highlight or drag an area</strong>
+        <span id="recipient"></span>
+      </div>
+    </aside>
+    <button id="cancel" type="button">Cancel<kbd hidden>Esc</kbd></button>
+  </body>
+</html>

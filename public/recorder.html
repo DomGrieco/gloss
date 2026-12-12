@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; img-src data:; style-src 'self' 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gloss recorder</title>
@@ -18,7 +18,13 @@
         </div>
         <span id="meaning"></span>
       </aside>
+      <div id="selection-preview" hidden></div>
       <section>
+        <div id="selections" hidden>
+          <div id="captures"></div>
+          <span id="sharing"></span>
+        </div>
+        <div id="selection-notice" role="status" hidden></div>
         <div id="words" role="status" dir="auto"></div>
         <div class="activity">
           <span id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -36,6 +42,14 @@
         </button>
         <span id="profile"></span>
         <span id="external" hidden>Cloud</span>
+        <button id="select" aria-label="Select area" hidden>
+          <svg height="16" width="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M10 10l4 11 2-5 5-2-11-4z"
+            />
+          </svg>
+          Select
+        </button>
         <button id="pause" aria-label="Pause recording">
           <svg height="15" width="15" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 3h3v10H4zM9 3h3v10H9z" />

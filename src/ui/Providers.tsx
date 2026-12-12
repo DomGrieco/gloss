@@ -398,8 +398,8 @@ export function Providers({ catalog, update, notify, profiles, settings, useWrit
                 <div>
                   <strong>{fast.name}</strong>
                   <p>
-                    Send the transcript and relevant terms to {p.name} for rewriting. Project context stays
-                    off. API charges may apply.
+                    {p.name} receives your transcript, relevant terms and any screen areas you select. Project
+                    sharing stays off. API charges may apply.
                   </p>
                 </div>
                 <button
@@ -625,7 +625,7 @@ export function ModelPicker({
         <p>
           {speech
             ? 'Gloss will send your audio to this provider in short segments as you record or import.'
-            : 'Gloss will send the transcript and relevant vocabulary to this provider. Project context starts off. Long transcripts are split across requests.'}
+            : 'This provider receives your transcript, relevant terms and any screen selections you attach. Project sharing starts off. Long transcripts use multiple requests.'}
         </p>
         <p className="hint">This applies to {profile.name}. Provider charges may apply.</p>
         <footer className="actions">
@@ -732,7 +732,9 @@ export function Where({ profile, connections }: { profile: Profile; connections:
         {[
           speech ? 'Audio to ' + speech.name : 'Local audio',
           writer
-            ? 'Text to ' + writer.name + (profile.shareProject ? ' with project context' : '')
+            ? 'Text and any selections to ' +
+              writer.name +
+              (profile.shareProject ? ' with project context' : '')
             : 'Local text',
         ].join(' · ')}
       </span>

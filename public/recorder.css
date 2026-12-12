@@ -260,3 +260,85 @@ button:active {
     transition-duration: 80ms;
   }
 }
+#select {
+  color: #c0caff;
+  font-size: 12px;
+  padding: 0 7px;
+  gap: 4px;
+}
+#select:disabled {
+  opacity: 0.48;
+  cursor: default;
+  background: transparent;
+}
+#selections,
+#captures,
+.crop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+#selections {
+  margin: 0 0 10px;
+  gap: 11px;
+}
+#sharing {
+  color: #c8cde0;
+  font-size: 11px;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  max-height: 33px;
+  overflow: hidden;
+}
+#selection-notice {
+  margin-bottom: 9px;
+  font-size: 12px;
+  color: #ffcf92;
+}
+.crop {
+  gap: 0;
+  background: #ffffff0c;
+  border: 1px solid #ffffff26;
+  border-radius: 8px;
+  overflow: hidden;
+  padding: 2px 0 2px 2px;
+}
+.crop button {
+  border-radius: 6px;
+  height: 30px;
+  padding: 0;
+}
+.crop img {
+  display: block;
+  width: 52px;
+  height: 30px;
+  object-fit: contain;
+  background: #11141c;
+  border-radius: 5px;
+}
+.crop button + button {
+  justify-content: center;
+  color: #d4d9eb;
+  font-size: 17px;
+  width: 23px;
+}
+#selection-preview {
+  padding: 7px 10px;
+  border-radius: 16px 16px 7px 7px;
+  margin-bottom: 4px;
+  background: #0d1018;
+  max-height: 138px;
+  white-space: pre-wrap;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+#selection-preview img {
+  display: block;
+  object-fit: contain;
+  max-width: 100%;
+  max-height: 124px;
+  margin: auto;
+}

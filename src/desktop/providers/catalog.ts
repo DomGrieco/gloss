@@ -91,7 +91,9 @@ export function entryFromModel(
   const actions = list(m.supportedGenerationMethods ?? m.supported_actions ?? m.supportedActions)
   if (kind === 'gemini' && actions.length && !actions.includes('generateContent')) return
   const arch = obj(m.architecture)
-  const inputs = list(arch.input_modalities ?? obj(meta.modalities).input)
+  const inputs = list(
+    arch.input_modalities ?? m.input_modalities ?? obj(m.modalities).input ?? obj(meta.modalities).input
+  )
   const outputs = list(arch.output_modalities ?? obj(meta.modalities).output)
   if ((outputs.length && !outputs.includes('text')) || (inputs.length && !inputs.includes('text'))) return
   // Text I/O alone is inconclusive. Some embedding and media models
@@ -107,7 +109,11 @@ export function entryFromModel(
   const pricing = obj(m.pricing),
     cost = obj(meta.cost)
   const settings = list(m.supported_parameters)
-  const schemaCap = obj(obj(m.capabilities).structured_outputs).supported
+  const capabilities = obj(m.capabilities)
+  const schemaCap = obj(capabilities.structured_outputs).supported
+  const imageCap = obj(capabilities.image_input).supported
+  const imageInput =
+    typeof imageCap === 'boolean' ? imageCap : inputs.length ? inputs.includes('image') : undefined
   const format: CatalogEntry['format'] = settings.length
     ? settings.includes('structured_outputs')
       ? 'schema'
@@ -124,6 +130,7 @@ export function entryFromModel(
     name,
     purpose: 'rewrite',
     format,
+    ...(imageInput !== undefined ? { imageInput } : {}),
     context:
       num(
         m.inputTokenLimit ??

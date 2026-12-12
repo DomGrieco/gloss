@@ -87,6 +87,8 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             xvfb-run -a node scripts/check-desktop.mjs "$SPEECH_CHECK"
+            xvfb-run -a node scripts/check-selections.mjs
           else
             node scripts/check-desktop.mjs "$SPEECH_CHECK"
+            node scripts/check-selections.mjs
           fi

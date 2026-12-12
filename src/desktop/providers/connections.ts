@@ -40,8 +40,16 @@ function reveal(record: RecordData, wrapped: string) {
   return key
 }
 
+// Process-local account identities. No credential or catalog contents leave
+// the store, and an ordinary metadata refresh does not invalidate a take.
+export type Accounts = ReadonlyMap<string, symbol>
+
 export class Connections {
   private items: RecordData[] = []
+  private accounts = new Map<string, symbol>()
+  snapshot(): Accounts {
+    return new Map(this.accounts)
+  }
   private keys = new Map<string, string>()
   private problems = new Map<string, string>()
   private metadata: Metadata
@@ -69,6 +77,7 @@ export class Connections {
           throw new Error()
       }
       this.items = data.items
+      this.accounts = new Map(this.items.map(({ id }) => [id, Symbol()]))
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.readable = false
     }
@@ -109,7 +118,7 @@ export class Connections {
     if (record.requiresKey && !key) throw new ProviderError(noKey, 'auth')
     return { kind: record.kind, base: record.base, key }
   }
-  private async commit(items: RecordData[]) {
+  private async commit(items: RecordData[], onCommit?: () => void) {
     const data = database.parse({ schema: 'gloss.connections/1', items })
     const encoded = JSON.stringify(data)
     if (Buffer.byteLength(encoded) > 24 * 1024 * 1024)
@@ -120,6 +129,7 @@ export class Connections {
       await writeFile(temp, encoded, { mode: 0o600, flag: 'wx', flush: true })
       await rename(temp, this.path)
       this.items = data.items
+      onCommit?.()
     } finally {
       await unlink(temp).catch(() => {})
     }
@@ -210,9 +220,11 @@ export class Connections {
         }
       }
       const warning = await this.discover(item, { kind, key, base }, manualId, manualPurpose)
-      await this.commit(old ? this.items.map((p) => (p === old ? item : p)) : [...this.items, item])
-      if (key && !item.remember) this.keys.set(item.id, key)
-      else this.keys.delete(item.id)
+      await this.commit(old ? this.items.map((p) => (p === old ? item : p)) : [...this.items, item], () => {
+        this.accounts.set(item.id, Symbol())
+        if (key && !item.remember) this.keys.set(item.id, key)
+        else this.keys.delete(item.id)
+      })
       this.problems.delete(item.id)
       return warning
     })
@@ -255,31 +267,55 @@ export class Connections {
       const id = connectionId.parse(raw)
       if (inUse(id))
         throw new ProviderError('Choose another model for the profiles that use this connection first.')
-      await this.commit(this.items.filter((p) => p.id !== id))
-      this.keys.delete(id)
+      await this.commit(
+        this.items.filter((p) => p.id !== id),
+        () => {
+          this.accounts.delete(id)
+          this.keys.delete(id)
+        }
+      )
       this.problems.delete(id)
     })
   }
   waitForWrites() {
     return this.pending
   }
-  private async selected(choice: RemoteModel) {
+  private async selected(choice: RemoteModel, accounts: Accounts) {
     const item = this.byId(choice.connection)
+    const check = () => {
+      if (!accounts.has(item.id) || accounts.get(item.id) !== this.accounts.get(item.id))
+        throw new ProviderError('Provider account changed. Check the connection before trying again.', 'auth')
+    }
+    check()
     const model = item.models.find((m) => m.id === choice.id)
     if (!model)
       throw new ProviderError(
         'Model missing from the provider catalog. Refresh or choose another model.',
         'request'
       )
-    return { model, access: await this.access(item) }
+    const access = await this.access(item)
+    check()
+    return { model, access }
   }
-  async complete(choice: RemoteModel, request: Completion, signal: AbortSignal) {
-    const { model, access } = await this.selected(choice)
+  async complete(
+    choice: RemoteModel,
+    request: Completion,
+    signal: AbortSignal,
+    images: readonly string[] = [],
+    accounts = this.snapshot()
+  ) {
+    const { model, access } = await this.selected(choice, accounts)
     signal.throwIfAborted()
-    return completeOnline(this.fetcher, access, model, request, signal)
+    return completeOnline(this.fetcher, access, model, request, signal, images)
   }
-  async transcribe(choice: RemoteModel, samples: Float32Array, signal: AbortSignal, language = 'en') {
-    const { model, access } = await this.selected(choice)
+  async transcribe(
+    choice: RemoteModel,
+    samples: Float32Array,
+    signal: AbortSignal,
+    language = 'en',
+    accounts = this.snapshot()
+  ) {
+    const { model, access } = await this.selected(choice, accounts)
     signal.throwIfAborted()
     return transcribeOnline(this.fetcher, access, model, samples, signal, language)
   }

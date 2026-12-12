@@ -42,11 +42,16 @@ if (process.platform === 'darwin') {
   }
   await check(bin, release.binarySha)
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', 'vendor/hex/Hex.app'])
-  execFileSync(
-    'xcrun',
-    ['swiftc', '-swift-version', '6', '-O', 'native/Foreground.swift', '-o', 'vendor/foreground'],
-    { stdio: 'inherit' }
-  )
+  for (const [source, output] of [
+    ['Foreground', 'foreground'],
+    ['SelectionText', 'selection-text'],
+  ]) {
+    execFileSync(
+      'xcrun',
+      ['swiftc', '-swift-version', '6', '-O', 'native/' + source + '.swift', '-o', 'vendor/' + output],
+      { stdio: 'inherit' }
+    )
+  }
 } else await install(bin, release.url, release.sha, 0o755)
 
 if (runtimeOnly) {

@@ -41,7 +41,8 @@ const notes: Record<Profile['style'], string> = {
   message: 'Keep your natural, conversational tone. Leave out project history.',
   social: 'Write in your voice, without adding hashtags or a sales pitch. Leave out project history.',
   polish: 'Remove filler and smooth out the sentences. Keep the original order and tone.',
-  verbatim: 'Keep the transcript exactly as heard. Skip vocabulary, project context and rewriting.',
+  verbatim:
+    'Keep the transcript exactly as heard. Skip rewriting, vocabulary, projects and screen selection.',
 }
 type Config = { settings: Settings; save: Save; notify: Notice }
 type ProfileProps = Config & {

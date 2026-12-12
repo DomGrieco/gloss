@@ -1,5 +1,6 @@
 import { candidateTerms, checkOutput, grounding, voice, type Runner } from './editor'
 import { modelTitle } from './providers'
+import { distributeCues, screenInput } from './screen-cues'
 import { MAX_OUTPUT, type Context, type Pack, type Profile, type Rewrite } from './schema'
 
 const brief = `Write a cohesive brief the speaker can hand directly to an agent. Read the whole transcript before writing. Lead with the actual request. Connect related thoughts, resolve pronouns from context and fold sentence fragments into the idea they qualify. Keep reasons, examples and constraints beside the action they explain. Drop empty hesitations, abandoned starts and redundant wording.
@@ -93,6 +94,7 @@ export async function compose(
   const engine = modelTitle(profile.model)
   const prompt = profile.style === 'prompt'
   const chunks = [...windows(source)]
+  const selections = distributeCues(context.screen, chunks)
   const results: Rewrite[] = []
   const guarded: Rewrite = { reason: 'guarded', text: source, used: [], engine }
   for (const [i, transcript] of chunks.entries()) {
@@ -103,24 +105,27 @@ export async function compose(
     const candidates = await candidateTerms(transcript, profile, packs, runner, signal)
     signal.throwIfAborted()
     const glossary = candidates.map(({ term, definition, example }) => ({ term, definition, example }))
+    const screen = screenInput(selections[i])
     const output = await runner.complete(
       {
         task: 'edit',
+        imageSlots: screen.slots,
         system: [
           prompt ? brief : voice[profile.style],
           rules,
+          ...(screen.instruction ? [screen.instruction] : []),
           chunks.length > 1
             ? 'This is one excerpt. Edit only this excerpt without an introduction or closing.'
             : '',
         ].join('\n'),
-        user: JSON.stringify({ ...grounding(context), glossary, transcript }),
+        user: JSON.stringify({ ...grounding(context), ...screen.data, glossary, transcript }),
         maxTokens: Math.max(512, Math.ceil(transcript.length * 0.8) + 256),
       },
       engine,
       signal
     )
     signal.throwIfAborted()
-    const result = checkOutput(transcript, output, candidates, packs, engine, prompt)
+    const result = checkOutput(transcript, output, candidates, packs, engine, prompt, selections[i])
     if (
       result.reason === 'guarded' ||
       !grounded(

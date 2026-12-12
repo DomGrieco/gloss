@@ -15,8 +15,8 @@ const api: Bridge = {
   transcribe: (samples, id, revision, grant) =>
     ipcRenderer.invoke('transcribe', samples, id, revision, grant),
   preview: (samples, id, revision, grant) => ipcRenderer.invoke('preview', samples, id, revision, grant),
-  refine: (text, id, revision, destination, grant) =>
-    ipcRenderer.invoke('refine', text, id, revision, destination, grant),
+  refine: (text, id, revision, destination, grant, take) =>
+    ipcRenderer.invoke('refine', text, id, revision, destination, grant, take),
   recorder: (state) => ipcRenderer.send('recorder', state),
   onNavigate: (callback) => {
     const listener = (_: unknown, page: Parameters<typeof callback>[0]) => callback(page)

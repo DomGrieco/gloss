@@ -16,6 +16,14 @@ export const recorderState = z.strictObject({
   external: z.boolean(),
 })
 export type RecorderState = z.infer<typeof recorderState>
+export type SelectionView = {
+  mode: 'image' | 'text'
+  recipient: string
+  external: boolean
+  items: { id: string; preview: string; text?: string }[]
+  notice: string
+  reading: boolean
+}
 export const shortcutErrors = {
   empty: 'No speech detected. Try again.',
   unavailable: 'Check microphone access or choose another input.',
@@ -44,6 +52,7 @@ export function issueFor(output: Rewrite): RewriteIssue | undefined {
 }
 
 export const issueLabels: Record<RewriteIssue, string> = {
+  selection: 'Couldn’t read the selection',
   limit: 'Output limit reached',
   blocked: 'Provider blocked the reply',
   incomplete: 'Incomplete reply',
@@ -63,6 +72,7 @@ export function canAutoInsert(profile: Profile, output: Rewrite) {
     profile.autoInsert === true &&
     !issueFor(output) &&
     !output.retained &&
+    !output.reviewSelection &&
     ['refined', 'raw', 'unchanged', 'literal'].includes(output.reason) &&
     !!output.text.trim()
   )

@@ -15,7 +15,7 @@ await build({
 })
 await build({
   ...common,
-  entryPoints: ['src/desktop/preload.ts', 'src/desktop/recorder-preload.ts'],
+  entryPoints: ['src/desktop/preload.ts', 'src/desktop/recorder-preload.ts', 'src/desktop/picker-preload.ts'],
   format: 'cjs',
   outdir: 'dist/desktop',
   outExtension: { '.js': '.cjs' },

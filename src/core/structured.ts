@@ -1,4 +1,5 @@
 import { modelTitle } from '../core/providers'
+import { distributeCues, screenInput } from './screen-cues'
 import { z } from 'zod'
 import {
   BUNDLED,
@@ -137,7 +138,8 @@ export function restoreParts(
   terms: Candidate[],
   packs: Pack[],
   engine: string,
-  first: boolean
+  first: boolean,
+  cues?: Context['screen']
 ): Part[] {
   const parts: Part[] = []
   const proposals = z.record(z.string(), z.unknown()).safeParse(raw)
@@ -157,7 +159,7 @@ export function restoreParts(
       continue
     }
     const { section, text } = parsed.data
-    const output = checkOutput(source, { text }, terms, packs, engine)
+    const output = checkOutput(source, { text }, terms, packs, engine, false, cues)
     const correctionHere = correction.test(source)
     const valid =
       output.reason !== 'guarded' &&
@@ -214,7 +216,7 @@ function groupCorrections(parts: Part[]) {
   return output
 }
 
-export function assemble(input: Part[], projectName?: string) {
+export function assemble(input: Part[], projectName?: string, keepRepeats = false) {
   const parts = groupCorrections(input)
   const seen = new Set<string>(),
     sections: string[] = []
@@ -236,7 +238,7 @@ export function assemble(input: Part[], projectName?: string) {
       // Fold only verbatim repetitions in the same section. Distinct
       // source instructions can lead to the same model output.
       const id = JSON.stringify([section, p.source ?? p.text])
-      if (seen.has(id)) continue
+      if (!keepRepeats && seen.has(id)) continue
       seen.add(id)
       if (p.kept) retained++
       lines.push(p.text)
@@ -268,7 +270,13 @@ export async function organize(
   structured: boolean
 ): Promise<Rewrite> {
   const engine = profile.model === BUNDLED ? BUNDLED_NAME : modelTitle(profile.model)
-  const groups = batches(structured ? uniquePassages(source) : source)
+  // “Move this event” can refer to a different card each time.
+  const keepRepeats = !!context.screen?.length
+  const groups = batches(structured && !keepRepeats ? uniquePassages(source) : source)
+  const selections = distributeCues(
+    context.screen,
+    groups.map((lines) => lines.join(' '))
+  )
   const parts: Part[] = []
   let successful = 0
   for (const [i, sentences] of groups.entries()) {
@@ -277,7 +285,15 @@ export async function organize(
     const chunk = sentences.join(' ')
     try {
       if (!structured) {
-        const output = await editShort(chunk, profile, packs, runner, signal, context, () => {})
+        const output = await editShort(
+          chunk,
+          profile,
+          packs,
+          runner,
+          signal,
+          { ...context, screen: selections[i] },
+          () => {}
+        )
         parts.push({
           text: output.text,
           used: output.used,
@@ -288,8 +304,10 @@ export async function organize(
         continue
       }
       const terms = await chooseTerms(chunk, profile, packs, runner, signal, context)
+      const screen = screenInput(selections[i])
       const input = {
         ...grounding(context),
+        ...screen.data,
         terms: terms.map((t) => t.term),
         sentences: Object.fromEntries(sentences.map((text, j) => ['s' + (j + 1), text])),
       }
@@ -297,14 +315,14 @@ export async function organize(
         {
           task: 'organize',
           size: sentences.length,
-          system: organizer + '\n' + fidelity,
+          system: [organizer, fidelity, screen.instruction].filter(Boolean).join('\n'),
           user: JSON.stringify(input),
           maxTokens: Math.max(900, Math.min(4600, chunk.length + 500)),
         },
         modelTitle(profile.model),
         signal
       )
-      const restored = restoreParts(sentences, output, terms, packs, engine, i === 0)
+      const restored = restoreParts(sentences, output, terms, packs, engine, i === 0, selections[i])
       if (restored.some((p) => !p.kept)) successful++
       parts.push(...restored)
     } catch {
@@ -317,7 +335,7 @@ export async function organize(
   }
   signal.throwIfAborted()
   const result = structured
-    ? assemble(parts, context.route.projectName)
+    ? assemble(parts, context.route.projectName, keepRepeats)
     : {
         text: parts.map((p) => p.text).join('\n\n'),
         used: parts.flatMap((p) => p.used),

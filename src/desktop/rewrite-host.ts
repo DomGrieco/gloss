@@ -69,7 +69,9 @@ export class RewriteHost {
     packs: Pack[],
     signal: AbortSignal,
     progress: (message: string) => void,
-    context: Context
+    context: Context,
+    images: readonly string[] = [],
+    accounts = this.connections.snapshot()
   ): Promise<Rewrite> {
     const fallback: Rewrite = {
       route: context.route,
@@ -103,11 +105,20 @@ export class RewriteHost {
         this.stop()
         failed()
       }
+      const sent = new Set<number>()
       const ask = async (request: Completion) => {
         if (typeof profile.model === 'string' || problem || signal.aborted)
           return { reply: true, failed: true }
         try {
-          const output = await this.connections.complete(profile.model, request, signal)
+          // Image bytes stay in main. The worker can refer only to the
+          // current take's slots, once each, on a final editing request.
+          const selected = (request.imageSlots ?? []).map((slot) => {
+            if (request.task !== 'edit' || !Number.isInteger(slot) || !images[slot] || sent.has(slot))
+              throw new ProviderError('Screen selection unavailable.', 'selection')
+            sent.add(slot)
+            return images[slot]
+          })
+          const output = await this.connections.complete(profile.model, request, signal, selected, accounts)
           return { reply: true, output }
         } catch (e) {
           problem = { problem: connectionIssue(e), issue: e instanceof ProviderError ? e.issue : 'provider' }

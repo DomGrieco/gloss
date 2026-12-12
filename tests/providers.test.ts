@@ -328,6 +328,57 @@ test('Deepgram gets raw wave bytes, OpenAI gets multipart, both return speech te
   assert.equal(second, 'Another test.')
 })
 
+test('a reconnect in flight cannot send a running take to a replacement provider account', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gloss-accounts-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const sent: string[] = []
+  let ready!: () => void
+  let continueConnect!: () => void
+  const pending = new Promise<void>((r) => {
+    ready = r
+  })
+  const allow = new Promise<void>((r) => {
+    continueConnect = r
+  })
+  const http: Transport = async (address, opts) => {
+    const url = String(address)
+    if (url === catalogURL) return ok({})
+    const account = new Headers(opts?.headers).get('authorization')!
+    if (url.endsWith('models')) {
+      if (account === 'Bearer second-session') {
+        ready()
+        await allow
+      }
+      return ok({ data: [{ id: 'one', input_modalities: ['text', 'image'] }] })
+    }
+    sent.push(account)
+    return ok({ choices: [{ message: { content: json }, finish_reason: 'stop' }] })
+  }
+  const store = new Connections(root, vault, http)
+  const { id } = (await store.connect(blank)).connections[0]
+  const writer = { connection: id, id: 'one' }
+  const original = store.snapshot()
+  await store.refresh(id)
+  const images = ['/9j/4AAQ']
+  assert.deepEqual(await store.complete(writer, request, signal, images, original), sample)
+  const reconnect = store.connect({ ...blank, id, key: 'second-session' })
+  await pending
+  const take = store.snapshot()
+  continueConnect()
+  assert.equal((await reconnect).error, undefined)
+  for (const accounts of [take, original]) {
+    await assert.rejects(store.complete(writer, request, signal, images, accounts), /account changed/)
+    await assert.rejects(store.complete(writer, request, signal, [], accounts), /account changed/)
+    await assert.rejects(
+      store.transcribe(writer, new Float32Array(1600), signal, 'en', accounts),
+      /account changed/
+    )
+  }
+  assert.deepEqual(sent, ['Bearer ' + blank.key])
+  await store.complete(writer, request, signal, images, store.snapshot())
+  assert.deepEqual(sent, ['Bearer ' + blank.key, 'Bearer second-session'])
+})
+
 test('session keys do not leak to disk, catalogs or public metadata and are unavailable on restart', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gloss-provider-'))
   t.after(() => rm(root, { recursive: true, force: true }))

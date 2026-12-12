@@ -8,6 +8,7 @@ import {
   type RecorderResult,
 } from '../core/recording'
 import { nearPill, PillLifetime } from '../core/pill'
+import type { ScreenTake } from './screen-take'
 
 const html = join(import.meta.dirname, '../ui/recorder.html')
 const url = pathToFileURL(html).href
@@ -22,10 +23,18 @@ export class RecorderWindow {
   private clock?: PillLifetime
   private ready = false
   private escape = false
+  private selections?: ScreenTake
+  private selectionSetup?: symbol
+  private selectionsChanged = false
   constructor(
     private send: (id: string, action: RecorderAction) => void,
     private fallback: () => void,
-    private openHistory: () => void
+    private openHistory: () => void,
+    private beginSelections: (
+      id: string,
+      escape: boolean,
+      changed: () => void
+    ) => Promise<ScreenTake | undefined>
   ) {
     ipcMain.on('pill-action', (e, id, action) => {
       if (!this.trusted(e, id)) return
@@ -46,6 +55,12 @@ export class RecorderWindow {
       }
       if (this.state?.sealed || !['cancel', 'stop', 'pause'].includes(action)) return
       if (this.state?.recording || action === 'cancel') this.send(id, action)
+    })
+    ipcMain.on('pill-select', (e, id, remove) => {
+      if (!this.trusted(e, id) || !this.state?.recording || this.state.sealed || !this.panel?.isVisible())
+        return
+      if (remove === undefined) this.selections?.add(this.state.seconds)
+      else this.selections?.remove(remove)
     })
     ipcMain.on('pill-height', (e, id, h) => {
       if (!this.trusted(e, id) || !Number.isInteger(h) || h < 80 || h > 480) return
@@ -105,6 +120,7 @@ export class RecorderWindow {
       if (!panel.isDestroyed()) panel.destroy()
     })
     panel.on('closed', () => {
+      this.clearSelections()
       this.panel = undefined
       this.ready = false
       this.clearResult()
@@ -125,9 +141,21 @@ export class RecorderWindow {
   private paint() {
     const panel = this.panel
     if (!this.ready || !panel || panel.isDestroyed()) return
+    if (this.selections?.choosing) {
+      if (panel.isVisible()) panel.hide()
+      return
+    }
     if (this.result) panel.webContents.send('pill-result', this.result)
     else if (this.state) panel.webContents.send('pill-state', this.state, this.escape)
     else return
+    if (this.state && this.selectionsChanged) {
+      this.selectionsChanged = false
+      panel.webContents.send(
+        'pill-selections',
+        this.state.id,
+        this.state.recording ? this.selections?.view : undefined
+      )
+    }
     if (!panel.isVisible()) {
       if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') panel.show()
       else panel.showInactive()
@@ -160,7 +188,17 @@ export class RecorderWindow {
     if (this.escape) globalShortcut.unregister('Escape')
     this.escape = false
   }
+  clearSelections() {
+    this.selectionSetup = undefined
+    this.selections?.clear()
+    this.selections = undefined
+    this.selectionsChanged = true
+  }
+  get screenTake() {
+    return this.selections
+  }
   finish(result: RecorderResult, seconds: number) {
+    this.clearSelections()
     if (!this.panel || (!this.state && !this.result)) this.place()
     this.releaseEscape()
     this.clearResult()
@@ -186,6 +224,7 @@ export class RecorderWindow {
   }
   update(raw: unknown) {
     if (raw === null) {
+      this.clearSelections()
       this.state = undefined
       this.releaseEscape()
       this.clearResult()
@@ -199,6 +238,8 @@ export class RecorderWindow {
     if (!parsed.success) return
     const first = this.state?.id !== parsed.data.id || !this.panel
     if (this.result) this.clearResult()
+    const previous = this.state
+    if (first) this.clearSelections()
     this.state = parsed.data
     if (parsed.data.sealed) this.releaseEscape()
     if (first) {
@@ -206,11 +247,32 @@ export class RecorderWindow {
       try {
         if (!this.escape && !this.state.sealed)
           this.escape = globalShortcut.register('Escape', () => {
-            if (this.state) this.send(this.state.id, 'cancel')
+            if (this.state && !this.selections?.cancelPicker()) this.send(this.state.id, 'cancel')
           })
       } catch {
         this.escape = false
       }
+    }
+    if (this.state.recording && (first || !previous?.recording)) {
+      const request = (this.selectionSetup = Symbol())
+      const changed = () => {
+        this.selectionsChanged = true
+        this.paint()
+      }
+      // A slow settings write must never attach a previous take to a new pill.
+      void this.beginSelections(this.state.id, this.escape, changed)
+        .then((take) => {
+          if (request !== this.selectionSetup || !this.state?.recording) return
+          this.selections = take
+          changed()
+        })
+        .catch(() => {
+          // Selection is optional. Keep the microphone controls available.
+        })
+    } else if (!this.state.recording && previous?.recording) {
+      this.selectionSetup = undefined
+      this.selections?.seal()
+      this.selectionsChanged = true
     }
     this.paint()
   }
