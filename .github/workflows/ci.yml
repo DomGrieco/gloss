@@ -43,6 +43,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xvfb espeak-ng
+      - if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew install espeak-ng
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -53,6 +57,7 @@ jobs:
         run: node scripts/setup.mjs --speech-check
       - run: node scripts/check-platform.mjs
       - name: Test the desktop recorder
+        timeout-minutes: 6
         env:
           SPEECH_CHECK: ${{ github.event_name == 'workflow_dispatch' && '--speech' || '' }}
         shell: bash

@@ -27,7 +27,7 @@ node scripts/check-desktop.mjs
 
 The last command exercises the actual registered shortcut callback with a test key binding, an isolated recorder window, cancellation and profile restoration. It requires a graphical session. On a headless Linux machine, use `xvfb-run -a node scripts/check-desktop.mjs`.
 
-For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. The test checks live text before Stop and crosses a full segment boundary with live text disabled.
+For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. Manually running [Desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) exercises this path on all three platforms. Hosted Macs use `espeak-ng` so the test works without installed system voices. The test checks live text before Stop and crosses a full segment boundary with live text disabled.
 
 ```sh
 node scripts/setup.mjs --speech-check

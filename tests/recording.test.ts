@@ -30,10 +30,10 @@ test('a committed segment invalidates a slow preview and preserves every final i
     (x) => log.push(x),
     assert.fail
   )
-  assert.ok(b.every((x) => !x))
   void q.commit(c, async () => {
     log.push('first')
   })
+  assert.ok(b.every((x) => !x))
   void q.commit(d, async () => {
     log.push('second')
   })
@@ -42,6 +42,58 @@ test('a committed segment invalidates a slow preview and preserves every final i
   assert.deepEqual(log, ['first', 'second'])
   for (const pcm of [a, b, c, d]) assert.ok(pcm.every((x) => !x))
 })
+test('a slow first preview catches up with the last words even if the speaker falls silent', async () => {
+  const q = new RecordingQueue(controller().signal)
+  const first = samples(),
+    outdated = samples(),
+    latest = samples()
+  const log: string[] = []
+  const display = (text: string) => {
+    log.push(text)
+  }
+  let done!: (text: string) => void
+  q.preview(
+    first,
+    () =>
+      new Promise<string>((resolve) => {
+        done = resolve
+      }),
+    display,
+    assert.fail
+  )
+  await Promise.resolve()
+  q.preview(outdated, async () => 'outdated', display, assert.fail)
+  q.preview(latest, async () => 'the entire phrase', display, assert.fail)
+  assert.ok(outdated.every((x) => !x))
+  done('the')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(log, ['the', 'the entire phrase'])
+  assert.ok([...first, ...latest].every((x) => !x))
+})
+
+test('a preview from the next segment survives an earlier final and is cleared on cancel', async () => {
+  const ac = controller(),
+    q = new RecordingQueue(ac.signal)
+  const log: string[] = []
+  const next = samples(),
+    discarded = samples()
+  void q.commit(samples(), async () => {
+    log.push('first final')
+  })
+  q.preview(
+    next,
+    async () => 'new segment',
+    (x) => log.push(x),
+    assert.fail
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(log, ['first final', 'new segment'])
+  q.preview(discarded, async () => 'stale', assert.fail, assert.fail)
+  ac.abort()
+  assert.ok(discarded.every((x) => !x))
+  await q.finish()
+})
+
 test('cancel discards in-flight text and pending final audio', async () => {
   const ac = controller(),
     q = new RecordingQueue(ac.signal)

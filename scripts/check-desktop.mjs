@@ -11,10 +11,13 @@ const root = await mkdtemp(join(await realpath(tmpdir()), 'gloss-desktop-'))
 const words = 'Please check the order and make sure the customer will never be charged twice.'
 function speech() {
   const file = join(root, 'sample.wav')
-  if (process.platform === 'darwin') {
-    execFileSync('say', ['--file-format=WAVE', '--data-format=LEI16@16000', '-r', '150', '-o', file, words])
+  // Keep hosted macOS tests independent of installed system voices.
+  const run = (command, args, env = process.env) =>
+    execFileSync(command, args, { env, timeout: 20000, killSignal: 'SIGKILL' })
+  if (process.platform === 'darwin' && !process.env.GITHUB_ACTIONS) {
+    run('say', ['--file-format=WAVE', '--data-format=LEI16@16000', '-r', '150', '-o', file, words])
   } else if (process.platform === 'win32') {
-    execFileSync(
+    run(
       'powershell.exe',
       [
         '-NoProfile',
@@ -22,15 +25,19 @@ function speech() {
         '-Command',
         '$ErrorActionPreference = "Stop"; Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:GLOSS_SAMPLE); $s.Speak($env:GLOSS_PHRASE); $s.Dispose()',
       ],
-      { env: { ...process.env, GLOSS_SAMPLE: file, GLOSS_PHRASE: words } }
+      { ...process.env, GLOSS_SAMPLE: file, GLOSS_PHRASE: words }
     )
-  } else execFileSync('espeak-ng', ['-w', file, '-s', '145', words])
+  } else run('espeak-ng', ['-w', file, '-s', '145', words])
   return readFile(file)
 }
 const withSpeech = process.argv.includes('--speech')
 let app
 try {
   const sample = withSpeech ? (await speech()).toString('base64') : null
+  if (withSpeech) {
+    assert.ok(sample.length > 20000, 'Failed to synthesize the test phrase')
+    console.log('Prepared synthetic speech for the recorder')
+  }
   const exe = process.env.GLOSS_APP
   app = await _electron.launch({
     ...(exe ? { executablePath: resolve(exe) } : {}),
@@ -138,6 +145,7 @@ try {
       .waitFor({ timeout: 60000 })
     assert.match(await input.inputValue(), /order|customer|charge|twice/i)
     assert.ok(await button('Stop recording').isVisible())
+    console.log('Saw live text in both windows')
     await main.waitForTimeout(5200)
     await trigger(chord)
     await main.locator('.output').waitFor({ timeout: 60000 })

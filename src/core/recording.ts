@@ -40,55 +40,73 @@ export function forInsertion(output: Rewrite, profile: Profile) {
   )
 }
 
-// One serial queue per recording. Dropping preview work is fine, dropping a
-// final segment is not. Sealing a segment invalidates any running preview.
+type Preview = {
+  samples: Float32Array
+  request: () => Promise<string>
+  display: (text: string) => void
+  unavailable: () => void
+}
+
+// One serial queue per recording. Keep only the newest waiting snapshot so
+// speech that ends during model startup still appears without another sound.
 export class RecordingQueue {
   private tail = Promise.resolve()
-  private previewing = false
-  private sealed = 0
-  private pending = 0
-  constructor(private signal: AbortSignal) {}
+  private waiting?: Preview
+  private generation = 0
+
+  constructor(private signal: AbortSignal) {
+    signal.addEventListener('abort', () => this.seal(), { once: true })
+  }
+  private seal() {
+    this.generation++
+    this.waiting?.samples.fill(0)
+    this.waiting = undefined
+  }
   preview(
     samples: Float32Array,
     request: () => Promise<string>,
     display: (text: string) => void,
     unavailable: () => void
   ) {
-    if (this.pending || this.previewing || this.signal.aborted) {
+    if (this.signal.aborted) {
       samples.fill(0)
       return
     }
-    const generation = this.sealed
-    const current = () => !this.signal.aborted && this.sealed === generation
-    this.previewing = true
-    this.tail = this.tail.then(async () => {
-      try {
-        if (!current()) return
-        const text = await request()
-        if (current() && text.trim()) display(text.trim())
-      } catch {
-        if (current()) unavailable()
-      } finally {
-        samples.fill(0)
-        this.previewing = false
-      }
-    })
+    const previous = this.waiting
+    this.waiting = { samples, request, display, unavailable }
+    if (previous) {
+      previous.samples.fill(0)
+      return
+    }
+    const generation = this.generation
+    this.tail = this.tail.then(() => this.runPreview(generation))
+  }
+  private async runPreview(generation: number) {
+    if (generation !== this.generation || !this.waiting) return
+    const { samples, request, display, unavailable } = this.waiting
+    this.waiting = undefined
+    try {
+      const text = await request()
+      if (generation === this.generation && text.trim()) display(text.trim())
+    } catch {
+      if (generation === this.generation) unavailable()
+    } finally {
+      samples.fill(0)
+    }
   }
   commit(samples: Float32Array, request: () => Promise<void>) {
-    this.sealed++
-    this.pending++
+    this.seal()
     this.tail = this.tail.then(async () => {
       try {
         if (!this.signal.aborted) await request()
       } finally {
-        this.pending--
         samples.fill(0)
       }
     })
     return this.tail
   }
   finish() {
-    this.sealed++
+    this.seal()
     return this.tail
   }
 }
