@@ -126,7 +126,8 @@ struct Target {
               attribute(field, kAXFocusedAttribute) as? Bool == true else { return false }
         if chromium {
             guard attribute(field, kAXEnabledAttribute) as? Bool == true,
-                  element(field, kAXEditableAncestorAttribute) == field,
+                  // Older macOS SDKs do not expose the Swift constant.
+                  element(field, "AXEditableAncestor") == field,
                   writable(field, kAXValueAttribute) else { return false }
         } else if !writable(field, kAXSelectedTextAttribute) {
             return false
