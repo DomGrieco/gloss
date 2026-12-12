@@ -1,0 +1,136 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "reliability",
+  "name": "Backend reliability",
+  "version": "1.0.0",
+  "description": "Reason about retries, failures, concurrency and safe releases.",
+  "vocabulary": [
+    {
+      "term": "Idempotency",
+      "definition": "A retry of the same operation has the same intended effect as doing it once, without duplicate side effects.",
+      "example": "If an order request times out and we retry it, never charge the customer twice.",
+      "forms": [
+        "idempotent"
+      ]
+    },
+    {
+      "term": "Exponential backoff",
+      "definition": "Increase the wait between retries by a constant factor after each failure.",
+      "example": "Wait twice as long after every unsuccessful connection attempt."
+    },
+    {
+      "term": "Jitter",
+      "definition": "Add randomness to timing so clients do not all perform the same action at once.",
+      "example": "Spread out the retries randomly so every client doesn’t reconnect at the same instant."
+    },
+    {
+      "term": "Circuit breaker",
+      "definition": "Temporarily stop calls to a persistently failing dependency, then probe for recovery.",
+      "example": "When the upstream service keeps failing stop calling it for a while and check later if it recovered.",
+      "forms": [
+        "circuit breakers"
+      ]
+    },
+    {
+      "term": "Backpressure",
+      "definition": "A slow consumer signals the producer to reduce the rate of incoming work.",
+      "example": "Slow the producer down when workers cannot drain the queue fast enough.",
+      "forms": [
+        "back pressure"
+      ]
+    },
+    {
+      "term": "Bulkhead isolation",
+      "definition": "Separate resource pools contain a failure so one workload cannot exhaust resources for another.",
+      "example": "Stop a flood of image jobs from using all the workers needed for checkout."
+    },
+    {
+      "term": "Graceful degradation",
+      "definition": "Keep essential functions usable when a supporting component fails.",
+      "example": "If recommendations break, let shoppers keep browsing and checking out."
+    },
+    {
+      "term": "Race condition",
+      "definition": "The order or timing of concurrent operations can change the result in an unintended way.",
+      "example": "Sometimes the earlier search finishes last and replaces the results for what I just typed."
+    },
+    {
+      "term": "Atomicity",
+      "definition": "All changes in one operation take effect together, or none do.",
+      "example": "Either save the order and its line items together or roll the whole thing back.",
+      "forms": [
+        "atomically"
+      ]
+    },
+    {
+      "term": "Eventual consistency",
+      "definition": "When writes stop, replicas that are temporarily out of sync converge on the same value.",
+      "example": "It is fine if replicas disagree briefly provided they all catch up once updates stop.",
+      "forms": [
+        "eventually consistent"
+      ]
+    },
+    {
+      "term": "Linearizability",
+      "definition": "Each operation appears to take effect at a single instant between invocation and response, respecting real-time order.",
+      "example": "Once a write finishes, every read that starts later must see it or a newer write.",
+      "forms": [
+        "linearizable"
+      ]
+    },
+    {
+      "term": "Serializability",
+      "definition": "Concurrent transactions collectively behave like some sequential execution of those transactions.",
+      "example": "Make overlapping transactions produce a result that could have happened if they ran one at a time.",
+      "forms": [
+        "serializable"
+      ]
+    },
+    {
+      "term": "Liveness",
+      "definition": "The system eventually makes the required progress under the stated conditions.",
+      "example": "Show that every accepted job eventually completes or reaches a terminal failure."
+    },
+    {
+      "term": "Deadlock freedom",
+      "definition": "A group of tasks cannot get stuck indefinitely waiting for one another to release resources.",
+      "example": "Prevent two operations from each holding a lock while waiting forever for the other one."
+    },
+    {
+      "term": "Feature flag",
+      "definition": "An option controls exposure of a feature independently of deploying its code.",
+      "example": "Ship the code now but only turn on the new checkout for the internal team.",
+      "forms": [
+        "feature flags"
+      ]
+    },
+    {
+      "term": "Blue-green deployment",
+      "definition": "Keep two production environments and switch traffic between the current and replacement releases.",
+      "example": "Run the new version beside the old one, then switch all traffic over with a quick way back.",
+      "forms": [
+        "blue-green deployments"
+      ]
+    },
+    {
+      "term": "Canary release",
+      "definition": "Send a small share of live traffic to a new version before expanding the rollout.",
+      "example": "Try the release with a tiny percentage of users and watch for failures before everyone gets it."
+    },
+    {
+      "term": "Audit log",
+      "definition": "A chronological record of who changed what and when.",
+      "example": "We need to look up who edited a permission and when they did it."
+    },
+    {
+      "term": "Distributed tracing",
+      "definition": "Connect spans of work across services to follow one request from end to end.",
+      "example": "Follow one request through all the services and find where it spends most of its time."
+    },
+    {
+      "term": "Observability",
+      "definition": "Use signals emitted by a running system to understand its internal behavior.",
+      "example": "Help us diagnose unexpected behavior in production from traces, logs and metrics."
+    }
+  ]
+}

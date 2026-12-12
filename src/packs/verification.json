@@ -1,0 +1,92 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "verification",
+  "name": "Testing & verification",
+  "version": "1.0.0",
+  "description": "Express what correctness means and which evidence would demonstrate it.",
+  "vocabulary": [
+    {
+      "term": "Test oracle",
+      "definition": "A source of expected results used to decide whether a system behaved correctly.",
+      "example": "Compare the new parser against the old trusted implementation to decide which output is correct.",
+      "forms": [
+        "test oracles"
+      ]
+    },
+    {
+      "term": "Golden testing",
+      "definition": "Save reviewed outputs and compare later runs against those approved examples.",
+      "example": "Capture known good results now and fail the build when the output unexpectedly changes.",
+      "forms": [
+        "golden test",
+        "golden tests"
+      ]
+    },
+    {
+      "term": "Bit-for-bit identical",
+      "definition": "Two outputs contain exactly the same sequence of bits.",
+      "example": "After porting the encoder every byte of the output must match the original."
+    },
+    {
+      "term": "Property-based testing",
+      "definition": "Generate many inputs and verify a general property for each one.",
+      "example": "Try lots of generated values and check that decoding after encoding always returns the original."
+    },
+    {
+      "term": "Invariant",
+      "definition": "A condition that must hold across all relevant states or operations.",
+      "example": "The sum of account balances has to stay the same after every transfer."
+    },
+    {
+      "term": "Tautological test",
+      "definition": "A check repeats the implementation or assumes its own conclusion and cannot catch the intended defect.",
+      "example": "Find tests that calculate the expected value with the same function they are supposed to check.",
+      "forms": [
+        "tautological tests"
+      ]
+    },
+    {
+      "term": "Vacuous truth",
+      "definition": "An implication can pass simply because its premise never occurs.",
+      "example": "Make sure the test did not pass just because the list was empty and no rows were checked."
+    },
+    {
+      "term": "Regression test",
+      "definition": "A repeatable check for a previously observed failure.",
+      "example": "Reproduce the bug in a test that fails today and keep it to catch the same issue in the future.",
+      "forms": [
+        "regression tests"
+      ]
+    },
+    {
+      "term": "Visual regression testing",
+      "definition": "Compare rendered views with reviewed reference images to detect unintended visual changes.",
+      "example": "Diff screenshots across the screens to catch spacing changes after the redesign."
+    },
+    {
+      "term": "Contract testing",
+      "definition": "Verify that a consumer and provider agree on the interface and behavior they exchange.",
+      "example": "Check that the responses our client relies on still match what the service sends."
+    },
+    {
+      "term": "Mutation testing",
+      "definition": "Make controlled changes to the implementation to see which errors the tests detect.",
+      "example": "Deliberately change a condition and see whether any of the tests fail."
+    },
+    {
+      "term": "Fuzz testing",
+      "definition": "Exercise a program with varied, unexpected or malformed inputs to find faults.",
+      "example": "Feed the parser random broken files and make sure it never crashes."
+    },
+    {
+      "term": "Hill climbing",
+      "definition": "Repeatedly try nearby changes and keep improvements according to the same objective.",
+      "example": "Change one setting at a time, benchmark each variation and keep the ones that improve the score."
+    },
+    {
+      "term": "Acceptance criteria",
+      "definition": "Observable conditions define when a change meets the request.",
+      "example": "Write down exactly what we should be able to see or do before we call the feature complete."
+    }
+  ]
+}

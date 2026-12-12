@@ -1,0 +1,104 @@
+<p align="center"><img src="docs/images/icon.png" width="86" alt=""></p>
+<h1 align="center">Gloss</h1>
+<p align="center">Turn spoken ideas into clear prompts, messages and notes. Run it locally or bring your own models.</p>
+<p align="center">
+  <a href="https://github.com/DomGrieco/gloss/actions/workflows/ci.yml"><img src="https://github.com/DomGrieco/gloss/actions/workflows/ci.yml/badge.svg" alt="Desktop checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4356d8" alt="MIT license"></a>
+</p>
+
+You know how a feature should behave, but the technical term won't come to mind. Say “If the order times out and we retry, make sure the customer is never charged twice.” Gloss can suggest **idempotency** and show which words led to it. If no term fits, it can leave the vocabulary alone.
+
+![Gloss showing an original transcript and a refined prompt with idempotency highlighted](docs/images/studio.png)
+
+## Run from source
+
+This is an early desktop release. You can run it without an API key. Install Git, Node.js 24 and npm. Use a native shell on the platform you want to run.
+
+| Platform | Setup and scope |
+| --- | --- |
+| macOS 15+ | Apple silicon. Install Xcode Command Line Tools with Swift 6. Supports app matching, return to app, and optional insertion. |
+| Windows | x64 is a CI target. ARM64 binaries are pinned but untested. Use the clipboard to transfer drafts. |
+| Linux | Ubuntu 24.04 x64 is a CI target. ARM64 binaries are pinned but untested. Use the clipboard. Shortcut and window behavior can vary by desktop, especially on Wayland. |
+
+On Ubuntu, install the native runtime libraries first.
+
+```sh
+sudo apt-get install libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1
+```
+
+```sh
+git clone https://github.com/DomGrieco/gloss.git
+cd gloss
+npm ci
+npm run setup
+npm start
+```
+
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.2.0/`. The Mac build is signed locally and has no Apple notarization.
+
+There are no Intel Mac or mobile builds. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. A CI pass covers a specific runner and configuration, not every device or window manager.
+
+## Dictate from another app
+
+<p align="center"><img src="docs/images/recorder.png" width="450" alt="Floating recorder with provisional words, profile, timer, pause, stop and cancel controls"></p>
+
+1. Leave Gloss open. Choose a microphone in **Prompt studio** and a voice profile. The first recording may prompt for microphone access.
+2. In another app, press **Ctrl + Alt + Space** (**Control + Option + Space** on Mac). Press it again to stop, or use the floating recorder. Escape cancels when the desktop makes that shortcut available.
+3. Watch the words appear in both windows. Previews run on your device and can change. Gloss transcribes the final audio in nonoverlapping segments, then applies your writing profile.
+4. Review, edit and copy the result. On Mac, **Copy & return** goes back to the original app. Automatic insertion is off by default. It needs macOS Accessibility access and a verified, still-focused editable field with no selection. Gloss never presses Send.
+
+Inside Studio, **Cmd/Ctrl + R** starts or stops recording and **Cmd/Ctrl + Enter** refines the text. You can also paste text, import an audio file or try a built-in example.
+
+## Make it yours
+
+- **Voice profiles** pair a spoken language and speech model with a writing model, output style and vocabulary packs. Duplicate a profile, give it a shortcut, or bind it to Mac app names or bundle IDs. A profile shortcut takes priority over app matching and leaves your default unchanged.
+- **Automatic** uses your words and, on Mac, the originating app to distinguish a prompt from a message or post. **Raw dictation** skips writing entirely. Turn off **Live text** to hide the incoming words until Stop.
+- **Vocabulary** starts with 120 terms in eight packs covering architecture, reliability, verification, interaction design, visual design, game feel, performance and motion. Add your own definitions, examples and alternate forms. Click a highlighted term in a draft to see why it was suggested.
+- **Long prompts** can be grouped into objectives, context, constraints, verification steps, open questions, corrections and later ideas. Check the original when a passage is retained. Recording and import support up to 90 minutes, with a 256 MiB import limit and 180,000 characters per rewrite.
+
+<details>
+<summary>View voice profile settings</summary>
+
+![Automatic voice profile with separate local transcription and writing models, language and activation controls](docs/images/profiles.png)
+
+</details>
+
+### Share a vocabulary pack
+
+Choose a pack in **Vocabulary** and select **Export**. Share the resulting `.gloss.json` file. The recipient can review the terms before installing and select the pack in individual profiles. The [interaction design pack](src/packs/interaction.json) is a complete example of `gloss.domain-pack/1`.
+
+An export includes the pack ID, name, description, version and vocabulary. Check your own examples for private details. Each pack supports up to 150 terms and 256 KiB. The library supports up to 2,000 terms.
+
+### Choose models
+
+| Connection | Speech | Writing |
+| --- | --- | --- |
+| Built in | Cohere Transcribe 2 or Parakeet v3 | Qwen3 4B |
+| Ollama | — | Installed local chat models |
+| Google Gemini | — | Gemini Developer API |
+| Anthropic | — | Claude Messages |
+| OpenRouter or Nous Research | — | Chat Completions |
+| OpenAI | Audio Transcriptions | Responses |
+| Deepgram | Prerecorded audio | — |
+| OpenAI-compatible | Multipart Audio Transcriptions | Chat Completions |
+
+On first launch, Automatic and Agent prompt prefer a locally installed Qwen 35B if detected through Ollama at `127.0.0.1:11434`. Gloss does not pull Ollama models. The writing and vocabulary checks are designed primarily for English. Spoken-language choices depend on the speech engine, and remote models may support fewer languages than the picker lists.
+
+Open **Providers** to connect a service, then select a model in **Voice profiles**. Gloss refreshes connected catalogs when due, roughly daily. [models.dev](https://models.dev/) supplements matching entries with limits, capabilities and estimated prices. Use **Add model by ID** if a model is missing. Compatible endpoints require HTTPS except on loopback. Access, charges and parameter support depend on your provider.
+
+## Privacy and storage
+
+- **Local by default.** The recorder uses microphone input. It does not capture meetings, system audio, window contents, browser URLs or clipboard contents. App matching on Mac uses the foreground app's name and bundle ID. The optional insertion helper checks field identity and selection range.
+- **External models are optional.** A selected speech service receives finalized audio segments, which may be sent during a long recording. A selected writing service receives transcript text and candidate terms. Cancel cannot retract completed requests. Project context requires separate opt-in for remote writing. Catalog metadata requests carry no dictation or provider credentials to models.dev.
+- **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings.
+- **Provider keys** last for the session by default. **Remember key** uses OS-backed encryption where available. Other users of your OS login may still be able to access saved content.
+- **Projects & memory** can use a brief and up to two relevant excerpts from the selected or uniquely matched project. Project settings and up to 32 saved excerpts per project are plain text in the app data directory. Project context stays out of message, social and raw modes.
+- **Wiki filing** is optional. An accepted agent prompt can create a Markdown note under `projects/gloss/inbox/` in a folder you select. Synced folders can share these files. Clearing dictations or removing a project leaves existing notes in place.
+
+Avoid dictating credentials or private account details. Review the result before acting on it. Read the [security guide](SECURITY.md) for reporting guidance.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local tests, a synthetic microphone check and a reproducible 50-minute regression. [AGENTS.md](AGENTS.md) maps the codebase and the privacy boundaries.
+
+Gloss is an independent desktop app built with Electron, React, TypeScript, [Hex](https://github.com/anomalyco/hex) and [node-llama-cpp](https://github.com/withcatai/node-llama-cpp). The original Gloss code is [MIT licensed](LICENSE). Third-party components and downloaded model weights retain their own [licenses and notices](licenses/Models.md).

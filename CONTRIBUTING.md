@@ -1,0 +1,52 @@
+# Contributing to Gloss
+
+A useful bug report includes the OS, CPU architecture, Gloss version, profile, whether each model was local or external, and the shortest reproducible sequence. Please substitute made-up text and omit keys, account identifiers, project names and recording files. See [SECURITY.md](SECURITY.md) for sensitive reports.
+
+## Development
+
+Use Node.js 24 and npm. The [README](README.md#run-from-source) lists platform prerequisites. No API key is needed.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+The unit suite runs without model downloads. To try the whole application, run `npm run setup` and `npm start`. Setup verifies pinned native binaries and model hashes. A checksum failure stops setup. Check the upstream source before changing a digest.
+
+## Test the desktop
+
+For a quick check after building, download just the native runtime and use a disposable Gloss profile.
+
+```sh
+node scripts/setup.mjs --runtime-only
+node scripts/check-platform.mjs
+node scripts/check-desktop.mjs
+```
+
+The last command exercises the actual registered shortcut callback with a test key binding, an isolated recorder window, cancellation and profile restoration. It requires a graphical session. On a headless Linux machine, use `xvfb-run -a node scripts/check-desktop.mjs`.
+
+For an end-to-end speech check, use the following commands. This downloads Parakeet and its voice activity model. Speech comes from macOS `say`, Windows System.Speech or Linux `espeak-ng`. The test checks live text before Stop and crosses a full segment boundary with live text disabled.
+
+```sh
+node scripts/setup.mjs --speech-check
+node scripts/check-desktop.mjs --speech
+```
+
+After the full setup, run `npm run eval` for curated term selection and abstention cases. On macOS, `npm run smoke` exercises the microphone worklet with synthesized speech, both local ASR models, a loopback provider, isolated project memory, a temporary wiki and domain pack exchange. It may request public catalog metadata. Use `GLOSS_APP` to point to a packaged executable, or `GLOSS_TEST_WAV` to supply a synthetic sample with the same order-retry scenario.
+
+For the long recording regression on macOS, install FFmpeg and run the following from the repository root.
+
+```sh
+node scripts/make-long-sample.mjs
+GLOSS_TEST_LONG=.cache/long-sample.wav npm run smoke
+```
+
+## Before a pull request
+
+- Explain the user-visible change and its test coverage. Include a clean screenshot for UI changes. Use a temporary profile and synthetic speech.
+- Write narrow regression tests. Check both a positive example and a case where the feature should stay inactive.
+- Run `git diff --check` and review the staged paths. Use `gitleaks git --redact` to scan local history and `gitleaks git --pre-commit --staged --redact` for staged changes.
+- Keep generated files and local configuration out of the patch. Format source files with the repository's Prettier settings.
+- Contributions to the original Gloss code are covered by the [MIT license](LICENSE). Keep third-party attribution and model licenses intact.

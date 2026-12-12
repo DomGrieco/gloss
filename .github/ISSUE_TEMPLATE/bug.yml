@@ -1,0 +1,31 @@
+name: Bug report
+description: Report unexpected behavior using synthetic data.
+body:
+  - type: markdown
+    attributes:
+      value: Please omit keys, user data, real recordings and transcripts. Follow SECURITY.md for sensitive issues.
+  - type: input
+    id: environment
+    attributes:
+      label: Gloss version, operating system and CPU architecture
+      placeholder: Gloss 0.2.0, macOS 15, Apple silicon
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: Profile and models
+      description: Include whether speech and rewriting were local or external. Omit private endpoint names.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: Give the shortest steps using made-up text.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true

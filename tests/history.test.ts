@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DictationHistory } from '../src/desktop/history'
+import { dictationStats, RECENT_LIMIT } from '../src/core/history'
+
+const makeEntry = (draft = 'A synthetic dictation.') => ({
+  id: crypto.randomUUID(),
+  profile: 'Notes',
+  created: Date.now(),
+  seconds: 3,
+  draft,
+  transcript: 'One two three four five six.',
+})
+const directory = () => mkdtemp(join(tmpdir(), 'gloss-history-'))
+const vault = {
+  encrypt: async (s: string) => Buffer.from(s).toString('base64'),
+  decrypt: async (s: string) => Buffer.from(s, 'base64').toString(),
+}
+test('dictations stay in memory unless enabled, forget removes only the intended entry', async (t) => {
+  const dir = await directory()
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const h = new DictationHistory(dir, vault)
+  await h.open()
+  const entry = makeEntry()
+  const state = await h.request({ type: 'add', entry })
+  assert.deepEqual(dictationStats(state.items), { words: 6, wpm: 120 })
+  assert.equal(state.persistent, false)
+  assert.deepEqual(await readdir(dir), [])
+  const bad = await h.request({ type: 'add', entry: makeEntry('My password is a sample.') })
+  assert.equal(bad.items.length, 1)
+  assert.match(bad.warning!, /private/)
+  await h.request({ type: 'persist', enabled: true })
+  assert.ok(!(await readFile(join(dir, 'recent.bin'), 'utf8')).includes(entry.draft))
+  const copy = new DictationHistory(dir, vault)
+  await copy.open()
+  assert.deepEqual((await copy.request({ type: 'list' })).items, [entry])
+  await copy.request({ type: 'add', entry: makeEntry('Another draft.') })
+  const kept = await copy.request({ type: 'forget', id: entry.id })
+  assert.equal(kept.items.length, 1)
+  assert.equal(kept.items[0].draft, 'Another draft.')
+  await copy.request({ type: 'persist', enabled: false })
+  assert.deepEqual(await readdir(dir), [])
+  assert.deepEqual((await copy.request({ type: 'clear' })).items, [])
+})
+test('an unavailable secure store never falls back to saving plain text or overwriting locked history', async (t) => {
+  const dir = await directory()
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const fail = async () => {
+    throw new Error('Secure store unavailable')
+  }
+  const h = new DictationHistory(dir, { encrypt: fail, decrypt: fail })
+  await h.open()
+  await h.request({ type: 'add', entry: makeEntry() })
+  await assert.rejects(h.request({ type: 'persist', enabled: true }))
+  assert.deepEqual(await readdir(dir), [])
+  const file = join(dir, 'recent.bin')
+  await writeFile(file, 'opaque')
+  const next = new DictationHistory(dir, { encrypt: fail, decrypt: fail })
+  await next.open()
+  assert.match((await next.request({ type: 'list' })).warning!, /unlocked/)
+  await next.request({ type: 'add', entry: makeEntry() })
+  await next.request({ type: 'clear' })
+  assert.equal(await readFile(file, 'utf8'), 'opaque')
+})
+test('history is bounded and rejects audio or unexpected fields', async (t) => {
+  const dir = await directory()
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const h = new DictationHistory(dir, vault)
+  await h.open()
+  await Promise.all(
+    Array.from({ length: RECENT_LIMIT + 2 }, (_, i) =>
+      h.request({ type: 'add', entry: makeEntry('Item ' + i) })
+    )
+  )
+  const entries = await h.request({ type: 'list' })
+  assert.equal(entries.items.length, RECENT_LIMIT)
+  assert.equal(entries.items.at(-1)?.draft, 'Item 2')
+  await assert.rejects(h.request({ type: 'add', entry: { ...makeEntry(), audio: [1, 2] } }))
+  await assert.rejects(h.request({ type: 'clear', arbitrary: true }))
+})

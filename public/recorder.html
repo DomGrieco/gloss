@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gloss recorder</title>
+    <link rel="stylesheet" href="./recorder.css" />
+  </head>
+  <body>
+    <main>
+      <section>
+        <div id="words" role="status" dir="auto"></div>
+        <div class="activity">
+          <span id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span
+          ><span id="message"></span><time></time>
+        </div>
+      </section>
+      <footer>
+        <span id="profile"></span>
+        <span id="external" hidden>Cloud</span>
+        <button id="pause" aria-label="Pause recording">
+          <svg height="15" width="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M4 3h3v10H4zM9 3h3v10H9z" />
+          </svg>
+        </button>
+        <button id="stop">
+          <svg height="9" width="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+            <rect width="10" height="10" rx="2" /></svg
+          >Stop
+        </button>
+        <button id="cancel">Cancel<kbd hidden>Esc</kbd></button>
+      </footer>
+    </main>
+  </body>
+</html>

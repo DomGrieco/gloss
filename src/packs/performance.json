@@ -1,0 +1,76 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "performance",
+  "name": "Performance",
+  "version": "1.0.0",
+  "description": "Pin down the source of delays, reduce wasted work and improve responsiveness.",
+  "vocabulary": [
+    {
+      "term": "Debounce",
+      "definition": "Wait for a quiet interval after repeated input before doing the work.",
+      "example": "Only send the search request once I stop typing for a moment.",
+      "forms": [
+        "debouncing",
+        "debounced"
+      ]
+    },
+    {
+      "term": "Throttling",
+      "definition": "Limit how often work can run during a stream of events.",
+      "example": "While I drag the slider, send at most one update every 100 milliseconds."
+    },
+    {
+      "term": "Stale-while-revalidate",
+      "definition": "Serve a cached result while refreshing it in the background.",
+      "example": "Show the saved results right away and silently fetch a fresh copy behind the scenes."
+    },
+    {
+      "term": "Prefetch on intent",
+      "definition": "Start loading a likely destination when a user signals interest in it.",
+      "example": "Fetch the next page when the pointer rests on its link, before the click."
+    },
+    {
+      "term": "List virtualization",
+      "definition": "Only render items in or near the visible part of a long list.",
+      "example": "We have thousands of rows, so only draw the ones that are close to being on screen."
+    },
+    {
+      "term": "N+1 queries",
+      "definition": "One query returns a collection and a separate query runs for each item.",
+      "example": "Find out why loading the order list makes another database request for every single order."
+    },
+    {
+      "term": "Query batching",
+      "definition": "Group several related reads into a smaller number of database requests.",
+      "example": "Load the details for all the selected IDs in one database call instead of one per ID.",
+      "forms": [
+        "batching queries"
+      ]
+    },
+    {
+      "term": "Tail latency",
+      "definition": "The slowest fraction of requests can have a very different delay from the typical request.",
+      "example": "The average is fine. Look at how long the slowest one percent of requests take."
+    },
+    {
+      "term": "Cold start",
+      "definition": "An operation incurs extra setup work when no initialized instance is available.",
+      "example": "Find out why the first request after the service has been idle takes so much longer."
+    },
+    {
+      "term": "Lazy loading",
+      "definition": "Defer loading a resource until it is required.",
+      "example": "Wait until the settings page opens before downloading the editor."
+    },
+    {
+      "term": "Frame budget",
+      "definition": "The time available to prepare each frame is determined by the target refresh rate.",
+      "example": "Measure how much work we can fit into each frame to keep the animation smooth."
+    },
+    {
+      "term": "Memoization",
+      "definition": "Reuse a saved computation result when the same inputs appear again.",
+      "example": "Stop recalculating the expensive result until one of its inputs actually changes."
+    }
+  ]
+}

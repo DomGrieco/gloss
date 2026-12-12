@@ -1,0 +1,96 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "visual",
+  "name": "Visual design",
+  "version": "1.0.0",
+  "description": "Name typography, layout, color and surface details precisely.",
+  "vocabulary": [
+    {
+      "term": "Tabular numerals",
+      "definition": "Digits use a common width so changing values can stay aligned.",
+      "example": "The dashboard numbers jump sideways whenever prices change. Keep each digit the same width.",
+      "forms": [
+        "tabular numbers",
+        "tabular figures"
+      ]
+    },
+    {
+      "term": "Kerning",
+      "definition": "Adjust the space between a particular pair of letters.",
+      "example": "Bring the A and V in this logo a little closer together without moving the other letters."
+    },
+    {
+      "term": "Tracking",
+      "definition": "Adjust spacing across a run of letters.",
+      "example": "Space out all the letters slightly in the uppercase section labels."
+    },
+    {
+      "term": "Leading",
+      "definition": "The distance between consecutive lines of type, measured baseline to baseline.",
+      "example": "Give each line in the paragraph more room vertically."
+    },
+    {
+      "term": "Measure",
+      "definition": "The length of a line of text affects how easy it is to follow.",
+      "example": "Limit the number of characters on each line so articles are comfortable to read on a wide screen."
+    },
+    {
+      "term": "Type scale",
+      "definition": "A coordinated set of sizes gives headings and body text a consistent relationship.",
+      "example": "Define a small, consistent set of font sizes for titles, headings and paragraphs."
+    },
+    {
+      "term": "Visual hierarchy",
+      "definition": "Differences in size, contrast and placement guide attention in order of importance.",
+      "example": "Make the title the first thing I notice and let the secondary details recede."
+    },
+    {
+      "term": "Optical alignment",
+      "definition": "Place elements where they appear aligned even if their geometric bounds differ.",
+      "example": "The triangle is mathematically centered but looks off. Nudge it until it feels centered."
+    },
+    {
+      "term": "Baseline alignment",
+      "definition": "Text with different sizes or styles shares the same underlying writing line.",
+      "example": "Line up the bottoms of these small labels with the large price text."
+    },
+    {
+      "term": "Concentric radii",
+      "definition": "Nested rounded corners share a center so the gap between curves stays even.",
+      "example": "The inner and outer rounded corners should follow the same curve with an even gap."
+    },
+    {
+      "term": "Negative space",
+      "definition": "Unoccupied space separates elements and gives a composition room to breathe.",
+      "example": "Let the headline breathe by leaving more empty space around it."
+    },
+    {
+      "term": "Design tokens",
+      "definition": "Named design values are shared across components and themes.",
+      "example": "Give colors and spacing shared names so changing one value updates every component."
+    },
+    {
+      "term": "Semantic color tokens",
+      "definition": "Name colors for the role they play so the actual values can vary between themes.",
+      "example": "Call it the warning color everywhere and let light and dark themes choose their own shade."
+    },
+    {
+      "term": "Nine-patch",
+      "definition": "A resizable bitmap specifies which areas stretch and which details stay fixed.",
+      "example": "Stretch the middle of the speech bubble without distorting its corners or tail."
+    },
+    {
+      "term": "Layout shift",
+      "definition": "Existing content moves unexpectedly as the page changes or loads.",
+      "example": "Keep the text from jumping down when the images finish loading.",
+      "forms": [
+        "layout shifts"
+      ]
+    },
+    {
+      "term": "Fluid typography",
+      "definition": "Type size can vary smoothly within a range as the available width changes.",
+      "example": "Scale the headline gradually as the window gets wider without sudden jumps at breakpoints."
+    }
+  ]
+}

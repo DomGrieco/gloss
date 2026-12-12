@@ -1,0 +1,69 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "product",
+  "name": "Product & motion",
+  "version": "1.0.0",
+  "description": "Clarify product goals and the details of everyday interactions.",
+  "vocabulary": [
+    {
+      "term": "Time to value",
+      "definition": "The interval between starting and getting a first meaningful benefit.",
+      "example": "Shorten the time from creating an account to seeing the first useful result."
+    },
+    {
+      "term": "Job to be done",
+      "definition": "The progress someone is trying to make in a particular situation.",
+      "example": "What is the customer actually trying to accomplish when they open this tool?"
+    },
+    {
+      "term": "Sensible defaults",
+      "definition": "The starting choices fit common needs without requiring configuration.",
+      "example": "Choose reasonable initial settings so most people can start without touching anything."
+    },
+    {
+      "term": "Escape hatch",
+      "definition": "A way to leave a simplified workflow when it cannot handle an unusual case.",
+      "example": "Keep the common flow simple but let experts override the automatic choice when needed."
+    },
+    {
+      "term": "Microcopy",
+      "definition": "Short pieces of interface text help people understand or complete an action.",
+      "example": "Rewrite the little hints under the fields and the words on the buttons."
+    },
+    {
+      "term": "Front-loading",
+      "definition": "Place the information readers need most at the start of a message.",
+      "example": "Put the important words first so people who only skim the opening can act."
+    },
+    {
+      "term": "Dogfooding",
+      "definition": "The team uses its own product for genuine day-to-day work.",
+      "example": "Have our team use the tool for their actual weekly planning before release."
+    },
+    {
+      "term": "Interruptible animation",
+      "definition": "A transition can respond to new input before it finishes.",
+      "example": "Let me reverse the drawer while it is opening without waiting for the animation to finish."
+    },
+    {
+      "term": "Reduced motion",
+      "definition": "Provide a less animated experience for people who prefer less movement.",
+      "example": "Respect the device setting for people who want fewer moving transitions."
+    },
+    {
+      "term": "Spatial continuity",
+      "definition": "A transition preserves the visual relationship between an element’s old and new positions.",
+      "example": "Make it clear where the small card went as it expands into the detail view."
+    },
+    {
+      "term": "Spring animation",
+      "definition": "Movement follows a spring model that can overshoot and settle around its destination.",
+      "example": "Have the panel bounce slightly past the target and settle like it is attached to a spring."
+    },
+    {
+      "term": "Scroll anchoring",
+      "definition": "Adjust the scroll position when content above the reader changes size.",
+      "example": "Keep the paragraph I am reading in place when older messages load above it."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+.dictations .pane {
+  margin-bottom: 20px;
+}
+.dictation-summary {
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--subtle);
+  color: var(--muted);
+  font-size: 13px;
+}
+.dictation-summary strong {
+  color: var(--ink);
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  font-weight: 550;
+  margin-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.history-empty {
+  text-align: center;
+  padding: 65px 20px;
+  color: var(--muted);
+}
+.history-empty h2 {
+  color: var(--ink);
+  margin: 12px 0 8px;
+}
+.history-row {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 3px;
+}
+.history-text {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 9px;
+  text-align: left;
+  color: var(--ink);
+  border-radius: 10px;
+}
+.history-text:hover {
+  background: var(--side);
+}
+.history-text span {
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 490;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.history-text small {
+  display: block;
+  color: var(--muted);
+  margin-top: 7px;
+  font-size: 12px;
+}
+.history-detail p {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  margin-top: 8px;
+}
+.history-detail h3 {
+  margin-top: 22px;
+}

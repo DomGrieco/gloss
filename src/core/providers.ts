@@ -1,0 +1,135 @@
+import { z } from 'zod'
+
+export const kinds = [
+  'gemini',
+  'anthropic',
+  'openrouter',
+  'nous',
+  'openai',
+  'deepgram',
+  'compatible',
+] as const
+export type Kind = (typeof kinds)[number]
+export const providers: Record<Kind, { name: string; base: string; note: string }> = {
+  gemini: {
+    name: 'Google Gemini',
+    base: 'https://generativelanguage.googleapis.com/v1beta',
+    note: 'Gemini Developer API',
+  },
+  anthropic: { name: 'Anthropic', base: 'https://api.anthropic.com/v1', note: 'Claude Messages API' },
+  openrouter: {
+    name: 'OpenRouter',
+    base: 'https://openrouter.ai/api/v1',
+    note: 'Models from multiple providers',
+  },
+  nous: {
+    name: 'Nous Research',
+    base: 'https://inference-api.nousresearch.com/v1',
+    note: 'Nous Portal inference',
+  },
+  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', note: 'Text and audio transcription' },
+  deepgram: { name: 'Deepgram', base: 'https://api.deepgram.com/v1', note: 'Speech to text for recordings' },
+  compatible: { name: 'OpenAI-compatible', base: '', note: 'Chat or audio transcription API' },
+}
+
+export const modelIdSchema = z
+  .string()
+  .min(1)
+  .max(240)
+  .regex(/^[~\w][~\w/.:@+-]*$/u)
+  .refine((s) => !s.split('/').some((part) => ['', '.', '..'].includes(part)))
+export const connectionId = z.string().uuid()
+export const remoteModel = z.strictObject({ connection: connectionId, id: modelIdSchema })
+export type RemoteModel = z.infer<typeof remoteModel>
+export type Purpose = 'rewrite' | 'speech'
+export const catalogEntry = z.strictObject({
+  id: modelIdSchema,
+  name: z.string().min(1).max(180),
+  purpose: z.enum(['speech', 'rewrite']),
+  context: z.number().positive().optional(),
+  output: z.number().positive().optional(),
+  inputPrice: z.number().nonnegative().optional(),
+  outputPrice: z.number().nonnegative().optional(),
+  format: z.enum(['schema', 'json', 'text']).optional(),
+  manual: z.boolean().optional(),
+})
+export type CatalogEntry = z.infer<typeof catalogEntry>
+export const connectionSchema = z.strictObject({
+  id: connectionId,
+  kind: z.enum(kinds),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(48)
+    .regex(/^[^\p{C}<>]+$/u),
+  base: z.string().min(1).max(500),
+  models: z.array(catalogEntry).max(5000),
+  updated: z.number().int().min(0),
+  remember: z.boolean(),
+  requiresKey: z.boolean(),
+})
+export type Connection = z.infer<typeof connectionSchema> & { ready: boolean; problem?: string }
+export const connectSchema = z.strictObject({
+  id: connectionId.optional(),
+  kind: z.enum(kinds),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(48)
+    .regex(/^[^\p{C}<>]+$/u),
+  base: z.string().max(500),
+  key: z
+    .string()
+    .trim()
+    .max(4096)
+    .regex(/^[!-~]*$/),
+  remember: z.boolean(),
+  manualId: modelIdSchema.optional(),
+  manualPurpose: z.enum(['speech', 'rewrite']).optional(),
+})
+export type ConnectionInput = z.infer<typeof connectSchema>
+export type CatalogResult = { connections: Connection[]; error?: string; warning?: string }
+export type CloudResult = { transcript: string; problem?: string }
+
+export const modelTitle = (m: RemoteModel | string) => (typeof m === 'string' ? m : m.id)
+export function connectionFor(model: RemoteModel | string, list: Connection[]) {
+  if (typeof model !== 'string') return list.find((p) => p.id === model.connection)
+}
+export function labelFor(model: RemoteModel | string, list: Connection[]) {
+  if (typeof model === 'string') return model
+  const p = connectionFor(model, list)
+  return p
+    ? p.name + ' · ' + (p.models.find((m) => m.id === model.id)?.name ?? model.id)
+    : 'Unavailable · ' + model.id
+}
+export function normalizeBase(value: string, kind: Kind) {
+  if (kind !== 'compatible') return providers[kind].base
+  const input = value.trim()
+  if (
+    !/^https?:\/\/[^/?#\s]+(?:\/[a-zA-Z0-9_/.-]*)?$/i.test(input) ||
+    input.includes('@') ||
+    input.includes('..')
+  )
+    throw new Error('Enter an API base URL without keys, query parameters or credentials.')
+  let u: URL
+  try {
+    u = new URL(input)
+  } catch {
+    throw new Error('Check the API base URL.')
+  }
+  if (u.username || u.password || u.search || u.hash || !u.hostname)
+    throw new Error('Enter the API base URL only.')
+  if (u.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))
+    throw new Error('Use HTTPS, or HTTP with a local loopback address.')
+  if (/\/(?:chat\/completions|models)\/?$/i.test(u.pathname))
+    throw new Error('Enter the base URL, excluding the models or chat path.')
+  return u.href.replace(/\/+$/, '')
+}
+
+export class ProviderError extends Error {}
+export const connectionIssue = (error: unknown) =>
+  error instanceof ProviderError
+    ? error.message
+    : 'Connection failed. Check the address, network and provider settings.'

@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose an improvement to dictation, editing or the vocabulary library.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Include your platform and a short example without personal information.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How should Gloss behave?
+      description: Include an example where Gloss should leave your words alone.
+    validations:
+      required: true

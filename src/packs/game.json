@@ -1,0 +1,82 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "game",
+  "name": "Game feel",
+  "version": "1.0.0",
+  "description": "Tune platforming, animation, camera response and player feedback.",
+  "vocabulary": [
+    {
+      "term": "Coyote time",
+      "definition": "A brief grace period lets the player jump just after leaving a platform.",
+      "example": "Let the player still jump for a split second after running off the edge of a ledge."
+    },
+    {
+      "term": "Jump buffering",
+      "definition": "Remember a jump pressed a little early and perform it once the player can jump.",
+      "example": "If I press jump just before my character lands, jump as soon as they touch the ground.",
+      "forms": [
+        "jump buffer"
+      ]
+    },
+    {
+      "term": "Variable jump height",
+      "definition": "How long the button is held affects how high the character jumps.",
+      "example": "A quick tap should hop a little while holding the button sends me higher."
+    },
+    {
+      "term": "Apex hang",
+      "definition": "The character slows near the top of a jump before falling.",
+      "example": "Let the character float a little longer at the highest point of the jump."
+    },
+    {
+      "term": "Air control",
+      "definition": "The player can adjust movement while airborne.",
+      "example": "Let me steer left and right a bit while the character is already in the air."
+    },
+    {
+      "term": "Hitstop",
+      "definition": "A very short pause at contact makes an impact feel more pronounced.",
+      "example": "Freeze the action for a few frames at the instant the objects collide so I can feel the impact."
+    },
+    {
+      "term": "Impact frame",
+      "definition": "A stylized frame at the point of contact emphasizes the moment visually.",
+      "example": "Flash one high contrast frame exactly when the ball hits the wall."
+    },
+    {
+      "term": "Camera lead",
+      "definition": "Frame more space ahead of the player in the direction of travel.",
+      "example": "Let me see more of what is coming in front of the running character."
+    },
+    {
+      "term": "Camera damping",
+      "definition": "The camera gradually catches up to the target to smooth abrupt motion.",
+      "example": "Keep the camera from snapping every time the player changes direction."
+    },
+    {
+      "term": "Squash and stretch",
+      "definition": "A shape compresses and elongates to express weight and elasticity.",
+      "example": "Squish the ball when it lands and stretch it as it springs back up."
+    },
+    {
+      "term": "Telegraphing",
+      "definition": "A clear advance cue gives the player time to anticipate an event.",
+      "example": "Signal which floor tiles will disappear a moment before they drop."
+    },
+    {
+      "term": "Fixed timestep",
+      "definition": "Advance the simulation in equal time increments independent of rendering.",
+      "example": "Make the physics update at a constant interval no matter how fast frames render."
+    },
+    {
+      "term": "Frame pacing",
+      "definition": "The spacing between presented frames determines how smooth movement looks.",
+      "example": "Frames per second looks fine but movement stutters because frames arrive unevenly."
+    },
+    {
+      "term": "Diegetic UI",
+      "definition": "Status information appears within the game world itself.",
+      "example": "Put the battery meter on the robot’s back so it exists in the world instead of floating on the screen."
+    }
+  ]
+}

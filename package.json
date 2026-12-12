@@ -1,0 +1,61 @@
+{
+  "name": "gloss-studio",
+  "productName": "Gloss",
+  "description": "A local-first voice prompt editor with vocabulary packs and optional model providers",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/desktop/main.mjs",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "build": "node scripts/build.mjs && vite build --base ./ --outDir dist/ui",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
+    "eval": "tsx scripts/evaluate.ts",
+    "package": "npm run build && node scripts/package.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@kitlangton/hex": "0.3.1",
+    "node-llama-cpp": "3.22.4"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/source-serif-4": "5.3.2",
+    "@types/node": "24.19.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "electron": "45.7.0",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.90.0",
+    "playwright": "1.66.0",
+    "prettier": "3.10.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "zod": "4.6.7"
+  },
+  "prettier": {
+    "printWidth": 110,
+    "singleQuote": true,
+    "semi": false,
+    "trailingComma": "es5"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DomGrieco/gloss.git"
+  },
+  "overrides": {
+    "cmake-js": {
+      "tar": "8.1.7"
+    }
+  }
+}

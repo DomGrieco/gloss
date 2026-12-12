@@ -1,0 +1,89 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "interaction",
+  "name": "Interaction design",
+  "version": "1.0.0",
+  "description": "Describe what people notice, how controls respond and how an interface recovers.",
+  "vocabulary": [
+    {
+      "term": "Progressive disclosure",
+      "definition": "Show the essentials first and reveal more advanced options when people need them.",
+      "example": "Hide all the advanced settings until someone wants to use them."
+    },
+    {
+      "term": "Information scent",
+      "definition": "Labels and cues give people a sense of what they will find by following a path.",
+      "example": "Make the navigation labels tell me what is behind each link before I click it."
+    },
+    {
+      "term": "Recognition over recall",
+      "definition": "Visible options help people recognize a choice without having to remember it.",
+      "example": "Show recent projects so I don’t have to remember their exact names to open them."
+    },
+    {
+      "term": "Affordance",
+      "definition": "A relationship between a person and an object makes an action possible.",
+      "example": "Let people grab the edge of the panel directly and resize it."
+    },
+    {
+      "term": "Signifier",
+      "definition": "A visible or audible cue communicates where or how to perform an action.",
+      "example": "Make it obvious which part of the card I can drag."
+    },
+    {
+      "term": "Optimistic UI",
+      "definition": "Show the expected result before the server responds and reconcile it with the actual response.",
+      "example": "Update the like count immediately when I tap and put it back if the request fails."
+    },
+    {
+      "term": "Perceived latency",
+      "definition": "The delay a person feels between an action and a meaningful response.",
+      "example": "Make the app feel faster even if the request still takes just as long."
+    },
+    {
+      "term": "Skeleton screen",
+      "definition": "A temporary outline of the layout stands in for content that is still loading.",
+      "example": "Show placeholder shapes in the same layout as the incoming cards while we wait."
+    },
+    {
+      "term": "Undo over confirmation",
+      "definition": "Allow a reversible action immediately and provide a clear way to reverse it.",
+      "example": "Stop asking me to confirm archiving each item and let me bring it back afterwards."
+    },
+    {
+      "term": "Empty state",
+      "definition": "A view explains why there is no content and what the person can do next.",
+      "example": "When the list has no projects, show beginners how to create their first one."
+    },
+    {
+      "term": "Focus management",
+      "definition": "Move keyboard focus intentionally when the interface changes.",
+      "example": "When I close the dialog put keyboard focus back on the button that opened it."
+    },
+    {
+      "term": "Scroll restoration",
+      "definition": "Return to a previously visited position when navigating back.",
+      "example": "After opening an article and going back, return me to the same spot in the feed."
+    },
+    {
+      "term": "Hover intent",
+      "definition": "Delay or filter hover behavior to distinguish deliberate pointing from passing movement.",
+      "example": "Keep the submenu closed when the cursor just passes over it on the way somewhere else."
+    },
+    {
+      "term": "Faceted navigation",
+      "definition": "Let people narrow a collection using multiple independent attributes.",
+      "example": "Let shoppers filter by size, brand and color at the same time."
+    },
+    {
+      "term": "Inline validation",
+      "definition": "Show feedback beside the field that needs attention as a form is completed.",
+      "example": "Show the error next to the input while I fill out the form instead of after submission."
+    },
+    {
+      "term": "Touch target",
+      "definition": "The area that responds to a tap can extend beyond the visible control.",
+      "example": "Make the little close icon easier to tap without drawing it any larger."
+    }
+  ]
+}

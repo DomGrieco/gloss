@@ -1,0 +1,100 @@
+{
+  "schema": "gloss.domain-pack/1",
+  "id": "architecture",
+  "name": "Software architecture",
+  "version": "1.0.0",
+  "description": "Put names to decisions about boundaries, data models and how systems evolve.",
+  "vocabulary": [
+    {
+      "term": "Make impossible states unrepresentable",
+      "definition": "A type is designed so that invalid combinations of fields cannot be constructed.",
+      "example": "Model loading, success and error so the component can never claim all three at once.",
+      "forms": [
+        "make invalid states unrepresentable",
+        "making impossible states unrepresentable",
+        "making invalid states unrepresentable"
+      ]
+    },
+    {
+      "term": "Parse, don’t validate",
+      "definition": "Convert an untrusted value to a well-formed type at the boundary so later code can rely on it.",
+      "example": "Check the input once and give the rest of the program a typed value it can trust."
+    },
+    {
+      "term": "State machine",
+      "definition": "The allowed states and the events that move a system between them are explicit.",
+      "example": "Spell out which transitions an order can make and block it from jumping from cancelled to paid.",
+      "forms": [
+        "state machines"
+      ]
+    },
+    {
+      "term": "Separation of concerns",
+      "definition": "Give distinct responsibilities separate places to change.",
+      "example": "Pull billing rules out of the view so we can change the screen without rewriting the calculations."
+    },
+    {
+      "term": "Dependency inversion",
+      "definition": "Business logic depends on an interface it owns instead of the details of a particular implementation.",
+      "example": "Let the core work against a contract so we can swap out the storage provider."
+    },
+    {
+      "term": "Ports and adapters",
+      "definition": "A core exposes interfaces for its dependencies and entry points, with technology-specific implementations at the edges.",
+      "example": "Run the same business rules from a command line or a web server and plug in different databases."
+    },
+    {
+      "term": "Bounded context",
+      "definition": "A part of the system has its own meaning for a domain concept and explicit boundaries with other parts.",
+      "example": "Let shipping and billing each define what an address means without sharing a giant model."
+    },
+    {
+      "term": "Modular monolith",
+      "definition": "Separate modules with clear boundaries ship as one application.",
+      "example": "Keep it a single deployable app but stop modules from reaching into one another’s tables."
+    },
+    {
+      "term": "Strangler fig pattern",
+      "definition": "Replace an old system piece by piece, routing more work to its replacement over time.",
+      "example": "Migrate the old service one endpoint at a time and keep the rest running.",
+      "forms": [
+        "strangler fig"
+      ]
+    },
+    {
+      "term": "Event sourcing",
+      "definition": "Keep the sequence of changes as the authoritative record and reconstruct state by replaying it.",
+      "example": "Store every change as a fact so we can rebuild the account as it looked on any date."
+    },
+    {
+      "term": "Transactional outbox",
+      "definition": "An outgoing message and a state change are saved in one database transaction for later delivery.",
+      "example": "Make sure that if we save the order we can still publish the event after a crash between those steps."
+    },
+    {
+      "term": "Schema evolution",
+      "definition": "Change a data contract while considering records and consumers that still use an earlier version.",
+      "example": "Add this field without breaking older clients or records that are already stored."
+    },
+    {
+      "term": "Preemptive pluralization",
+      "definition": "Design a relationship to accommodate several items before the first release needs more than one.",
+      "example": "There is one owner today, but make it possible to have several later without rebuilding the schema."
+    },
+    {
+      "term": "Local-first",
+      "definition": "The user’s device holds a working copy of the data and can make changes before synchronizing.",
+      "example": "Keep editing on my laptop when the connection drops and sync the changes later."
+    },
+    {
+      "term": "Control plane",
+      "definition": "The part of a system that manages configuration and policy for the components doing the work.",
+      "example": "Separate the part that decides the routing rules from the workers that actually move the traffic."
+    },
+    {
+      "term": "Single source of truth",
+      "definition": "One authoritative representation determines what the rest of the application displays or computes.",
+      "example": "Stop storing copies of the total in every panel and derive it from one place."
+    }
+  ]
+}
