@@ -139,7 +139,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       status = 'complete'
       const next = { ...output, revision }
       if (!take?.preserve) {
-        if (output.inserted !== undefined) setDestination(undefined)
+        if (output.delivery && app?.canInsert) setDestination(undefined)
         setResultProfile(used)
         setResult(next)
       }

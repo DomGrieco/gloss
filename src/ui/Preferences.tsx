@@ -486,7 +486,7 @@ export function Profiles({
               <h3>{mac ? 'Automatic insertion' : 'Copy automatically'}</h3>
               <p>
                 {mac
-                  ? 'Insert into the same focused field with Accessibility access. If Gloss can’t verify the field, it copies the draft instead.'
+                  ? 'Allow Gloss in Accessibility and keep the same text field focused. Web editors use the clipboard. If the field changes, Gloss only copies the draft.'
                   : 'Copy finished shortcut dictations to the clipboard. Paste when you’re ready.'}
               </p>
             </div>

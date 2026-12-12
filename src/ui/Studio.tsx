@@ -25,6 +25,7 @@ import {
   MAX_CHARS,
   MAX_OUTPUT,
   styleNames,
+  type Delivery,
   type Rewrite,
   selectedTerms,
   type Match,
@@ -106,6 +107,16 @@ function Highlights({ text, terms, select }: { text: string; terms: Match[]; sel
     </>
   )
 }
+const deliveryMessages: Record<Delivery, string> = {
+  inserted: 'Inserted in the original app.',
+  copied: 'Copied to clipboard.',
+  access:
+    'Copied. Allow Gloss in System Settings → Privacy & Security → Accessibility for automatic insertion.',
+  noField: 'Copied. Focus the field you want and press ⌘V.',
+  unconfirmed: 'Gloss couldn’t confirm the edit. Check the field before copying and pasting manually.',
+  copyFailed: 'Clipboard unavailable. Try Copy again.',
+}
+
 const notes = {
   raw: 'Raw dictation passes your words through unchanged.',
   literal: 'Literal text kept as written.',
@@ -158,17 +169,10 @@ function Result({
     try {
       const state = await window.gloss.returnDraft(destination.token, transfer, !!destination.canInsert)
       studio.release()
-      if (state === 'missing') {
-        await copy()
-        setHandoff('The original app is unavailable. Paste the copied text where you need it.')
-      } else {
-        void accept(result)
-        setHandoff(
-          state === 'inserted'
-            ? 'Inserted in ' + destination.name + '.'
-            : 'Copied. Paste into ' + destination.name + ' with ⌘ V.'
-        )
-      }
+      if (state === 'inserted' || state === 'copied' || state === 'noField') void accept(result)
+      setHandoff(
+        state === 'copied' ? 'Copied. Paste into ' + destination.name + ' with ⌘V.' : deliveryMessages[state]
+      )
     } catch {
       setHandoff('Couldn’t return to that app. Copy the text and paste it manually.')
     } finally {
@@ -178,7 +182,7 @@ function Result({
   const fix = () => {
     studio.setResult({
       ...result,
-      inserted: undefined,
+      delivery: undefined,
       text: draft,
       used: result.used.filter((t) => termForms(t).test(draft)),
       reason: 'refined',
@@ -320,9 +324,7 @@ function Result({
       <div className="result-foot">
         <div>
           {result.problem ||
-            (result.inserted && 'Inserted in the original app.') ||
-            (result.inserted === false &&
-              'The original field is unavailable. Copy the draft to paste it yourself.') ||
+            (result.delivery && deliveryMessages[result.delivery]) ||
             notes[result.reason] ||
             (!result.used.length ? 'No new terms added.' : null)}
           {result.reason === 'unavailable' && (

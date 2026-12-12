@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { WikiInbox } from './wiki'
 import { bindShortcuts, foreground, releaseAll, releaseTarget, returnTo } from './shortcut'
 import { resolveContext } from '../core/context'
-import { MAX_CHARS, MAX_OUTPUT, SAMPLE_RATE } from '../core/schema'
+import { MAX_CHARS, MAX_OUTPUT, SAMPLE_RATE, type Delivery } from '../core/schema'
 import { starter } from '../core/library'
 import { Preferences } from './storage'
 import { localModels } from './ollama'
@@ -215,6 +215,22 @@ async function job<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = 12000
   }
 }
 
+// Only a definite non-attempt should stage a fallback copy. If the helper
+// already wrote the clipboard or dispatched an edit, never write or paste twice.
+function finishDelivery(
+  state: Awaited<ReturnType<typeof returnTo>>,
+  draft: string,
+  fallback: 'copied' | 'access' | 'noField'
+): Delivery {
+  if (state !== 'returned' && state !== 'missing') return state
+  try {
+    clipboard.writeText(draft)
+    return fallback
+  } catch {
+    return 'copyFailed'
+  }
+}
+
 function register() {
   handle('history', async (action) => {
     try {
@@ -265,10 +281,9 @@ function register() {
       text.length > MAX_OUTPUT ||
       !win?.isFocused()
     )
-      return 'missing'
+      return 'copyFailed'
     const state = await returnTo(id, text, insert === true)
-    if (state !== 'inserted') clipboard.writeText(text)
-    return state
+    return finishDelivery(state, text, state === 'missing' || insert ? 'noField' : 'copied')
   })
   handle('shortcut-ready', () => shortcuts.ready)
   handle('unavailable-shortcuts', () => shortcuts.unavailable)
@@ -389,28 +404,22 @@ function register() {
       signal.throwIfAborted()
       if (!key || grant?.id !== key || expected !== revision) return output
       const target = grant.destination
-      let inserted: boolean | undefined
-      let copied = false
+      let delivery: Delivery | undefined
       if (canAutoInsert(profile, output) && output.text.length <= MAX_OUTPUT) {
         const draft = forInsertion(output, profile)
-        if (target?.token && target.canInsert) {
-          const state = await returnTo(target.token, draft, true, true, signal)
-          signal.throwIfAborted()
-          inserted = state === 'inserted'
-        }
-        // Never send a blind paste shortcut when focus changed, access
-        // is unavailable, or the system cannot verify the original field.
-        if (!inserted && grant?.id === key && expected === revision) {
-          try {
-            clipboard.writeText(draft)
-            copied = true
-          } catch {
-            /* Copy remains available in the pill. */
-          }
+        const state =
+          target?.token && target.canInsert
+            ? await returnTo(target.token, draft, true, true, signal)
+            : 'missing'
+        signal.throwIfAborted()
+        if (grant?.id === key && expected === revision) {
+          const fallback =
+            process.platform !== 'darwin' ? 'copied' : target?.accessDenied ? 'access' : 'noField'
+          delivery = finishDelivery(state, draft, fallback)
         }
       }
-      const result = { ...output, inserted }
-      if (grant?.id === key) completed = resultForPill(grant.id, profile, result, copied)
+      const result = { ...output, delivery }
+      if (grant?.id === key) completed = resultForPill(grant.id, profile, result)
       return result
     }, 1800000)
   )

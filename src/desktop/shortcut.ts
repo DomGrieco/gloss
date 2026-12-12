@@ -11,6 +11,7 @@ const record = z.strictObject({
   name: z.string().min(1).max(120),
   bundleId: z.string().min(1).max(255),
   canInsert: z.boolean(),
+  accessDenied: z.boolean(),
 })
 type Target = { child: ChildProcessWithoutNullStreams; reply: Promise<string>; canInsert: boolean }
 const targets = new Map<string, Target>()
@@ -96,7 +97,18 @@ export async function returnTo(
       insert && target.canInsert ? { mode: automatic ? 'automatic' : 'insert', text } : { mode: 'return' }
     child.stdin.end(JSON.stringify(input) + '\n')
     const result = await target.reply
-    return result === 'inserted' ? 'inserted' : result === 'returned' ? 'returned' : 'missing'
+    switch (result) {
+      case 'inserted':
+      case 'copied':
+      case 'returned':
+      case 'missing':
+      case 'unconfirmed':
+      case 'copyFailed':
+        return result
+      default:
+        // The helper may have timed out after submitting an edit.
+        return insert && target.canInsert ? 'unconfirmed' : 'missing'
+    }
   } finally {
     clearTimeout(timeout)
     signal?.removeEventListener('abort', abort)

@@ -13,6 +13,9 @@ for (const path of files)
   await access(path).catch(() => {
     throw new Error('Missing ' + path + '. Run npm run setup first.')
   })
+// Keep the Swift helper and the desktop protocol in the same build. A prior
+// setup can leave a valid but stale executable after upgrading the source.
+if (mac) execFileSync(process.execPath, ['scripts/setup.mjs', '--runtime-only'], { stdio: 'inherit' })
 const { version } = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'))
 const app = JSON.parse(await readFile('package.json', 'utf8'))
 const dirs = await packager({

@@ -1,27 +1,33 @@
 import { termForms } from './match'
 import { forInsertion, type RecorderResult } from './recording'
-import type { Profile, Rewrite } from './schema'
+import type { Delivery, Profile, Rewrite } from './schema'
 
 export const defaultPillSeconds = 10
 export const fadeMs = 170
 
-export function resultForPill(
-  id: string,
-  profile: Profile,
-  output: Rewrite,
-  copied: boolean
-): RecorderResult {
+const status: Record<Delivery, string> = {
+  inserted: 'Inserted',
+  copied: 'Copied to clipboard',
+  access: 'Copied · Check Accessibility for Gloss',
+  noField: 'Copied · Focus a text field and press ⌘V',
+  unconfirmed: 'Check the field · Copy if needed',
+  copyFailed: 'Clipboard unavailable · Try Copy',
+}
+
+export function resultForPill(id: string, profile: Profile, output: Rewrite): RecorderResult {
   const text = forInsertion(output, profile)
-  const warning = !!output.problem || !!output.retained || ['guarded', 'unavailable'].includes(output.reason)
-  const message = output.inserted
-    ? 'Inserted'
-    : copied
-      ? 'Copied to clipboard'
-      : output.problem || output.reason === 'unavailable'
-        ? 'Model unavailable · Original kept'
-        : warning
-          ? 'Review before pasting'
-          : 'Ready to copy'
+  const warning =
+    !!output.problem ||
+    !!output.retained ||
+    ['guarded', 'unavailable'].includes(output.reason) ||
+    (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
+  const message = output.delivery
+    ? status[output.delivery]
+    : output.problem || output.reason === 'unavailable'
+      ? 'Model unavailable · Original kept'
+      : warning
+        ? 'Review before pasting'
+        : 'Ready to copy'
   const terms: RecorderResult['terms'] = []
   for (const entry of output.used) {
     const m = termForms(entry).exec(text)

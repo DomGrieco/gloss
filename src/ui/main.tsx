@@ -227,7 +227,7 @@ function App({
     window.gloss.protectDraft(protect)
   }, [protect])
   useEffect(() => {
-    if (studio.result?.inserted) setLastAccepted(studio.result)
+    if (studio.result?.delivery === 'inserted') setLastAccepted(studio.result)
     else if (lastAccepted && lastAccepted !== studio.result) setLastAccepted(undefined)
   }, [studio.result, lastAccepted])
   const blocked = studio.busy || editing

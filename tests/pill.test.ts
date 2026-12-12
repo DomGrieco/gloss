@@ -20,7 +20,7 @@ const draft: Rewrite = {
   ],
 }
 test('the completed pill only exposes matched text and definitions', () => {
-  const result = resultForPill('take', profile, draft, true)
+  const result = resultForPill('take', profile, { ...draft, delivery: 'copied' })
   assert.equal(result.message, 'Copied to clipboard')
   assert.equal(result.terms.length, 1)
   const span = result.terms[0]
@@ -28,9 +28,21 @@ test('the completed pill only exposes matched text and definitions', () => {
   assert.equal(span.definition, draft.used[0].definition)
   assert.equal('evidence' in span, false)
   assert.equal('example' in span, false)
-  assert.equal(resultForPill('take', profile, { ...draft, text: 'Plain English.' }, false).terms.length, 0)
-  assert.equal(resultForPill('take', profile, { ...draft, inserted: true }, false).message, 'Inserted')
-  assert.equal(resultForPill('take', profile, { ...draft, reason: 'guarded' }, false).warning, true)
+  assert.equal(resultForPill('take', profile, { ...draft, text: 'Plain English.' }).terms.length, 0)
+  assert.equal(resultForPill('take', profile, { ...draft, delivery: 'inserted' }).message, 'Inserted')
+  assert.equal(resultForPill('take', profile, { ...draft, reason: 'guarded' }).warning, true)
+})
+test('a clipboard fallback or unconfirmed edit never reports insertion', () => {
+  for (const delivery of ['access', 'noField', 'unconfirmed', 'copyFailed'] as const) {
+    const receipt = resultForPill('take', profile, { ...draft, delivery })
+    assert.equal(receipt.warning, true)
+    assert.doesNotMatch(receipt.message, /inserted/i)
+    assert.equal(receipt.text, draft.text)
+    assert.equal(receipt.message.startsWith('Copied'), ['access', 'noField'].includes(delivery))
+  }
+  assert.match(resultForPill('take', profile, { ...draft, delivery: 'access' }).message, /Accessibility/)
+  assert.match(resultForPill('take', profile, { ...draft, delivery: 'noField' }).message, /⌘V/)
+  assert.equal(resultForPill('take', profile, draft).message, 'Ready to copy')
 })
 test('the pointer can approach or read a result indefinitely and reverse the fade', () => {
   const panel = { x: -500, y: 300, width: 450, height: 190 }

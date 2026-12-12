@@ -124,7 +124,13 @@ export const projectSchema = z.strictObject({
 })
 export type Project = z.infer<typeof projectSchema>
 export type Memory = z.infer<typeof memorySchema>
-export type Destination = { name: string; bundleId: string; canInsert?: boolean; token?: string }
+export type Destination = {
+  name: string
+  bundleId: string
+  canInsert?: boolean
+  accessDenied?: boolean
+  token?: string
+}
 export type Route = {
   style: Exclude<Profile['style'], 'auto'>
   app?: string
@@ -231,9 +237,10 @@ export function selectedTerms(profile: Profile, packs: Pack[]) {
 }
 export type Entry = Term & { packId: string }
 export type Match = Entry & { evidence: string }
+export type Delivery = 'inserted' | 'copied' | 'access' | 'noField' | 'unconfirmed' | 'copyFailed'
 export type Rewrite = {
   revision?: string
-  inserted?: boolean
+  delivery?: Delivery
   text: string
   used: Match[]
   engine: string
@@ -271,7 +278,7 @@ export type Bridge = {
     destination?: Destination,
     grant?: string
   ) => Promise<Rewrite>
-  returnDraft: (token: string, text: string, insert: boolean) => Promise<'inserted' | 'returned' | 'missing'>
+  returnDraft: (token: string, text: string, insert: boolean) => Promise<Delivery>
   releaseTarget: (token: string) => void
   protectDraft: (active: boolean) => void
   shortcutReady: () => Promise<boolean>

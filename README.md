@@ -34,7 +34,7 @@ npm run setup
 npm start
 ```
 
-Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.0/`. The Mac build is signed locally and has no Apple notarization.
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.1/`. The Mac build is signed locally and has no Apple notarization.
 
 The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
@@ -49,7 +49,13 @@ The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions
 
 <p align="center"><img src="docs/images/definition.png" width="450" alt="Gloss shows the definition of idempotency above a draft inserted in the original text field"></p>
 
-**Automatic handoff is optional per profile.** On Mac, enable **Automatic insertion** and allow Accessibility access. Gloss checks that the original app and editable field still have focus and that nothing is selected. If it cannot verify the target, it copies the finished draft. On Windows and Linux, enable **Copy automatically**, then paste when ready. Interruptions, failed rewrites and flagged results require review. Gloss never presses Send.
+**Automatic handoff is optional per profile.** On Mac, turn on **Automatic insertion** and allow Gloss in **System Settings → Privacy & Security → Accessibility**. Leave the cursor in the same editable field with no selection. For Chromium and Electron editors, Gloss puts the draft on the clipboard and uses the app’s enabled **Edit → Paste** command. Other supported Mac fields receive the text directly.
+
+- **Inserted** means Gloss saw the cursor advance by the length of the draft. Gloss never presses Send.
+- **Copied** means you can paste manually with **⌘V**. This happens when the target changes, Accessibility is unavailable or the app lacks a supported field or Paste command. Check Accessibility for the current build if you recently updated Gloss.
+- **Check the field · Copy if needed** means the editor didn’t confirm the change. If the text is missing, click **Copy** in the pill before pasting. Gloss never retries an uncertain edit.
+
+On Windows and Linux, enable **Copy automatically**, then paste when ready. Interruptions, failed rewrites and flagged results require review.
 
 After setup, Mac and Windows start in the background by default. Change **Start in the menu bar** or **Start in the system tray** in **Voice profiles**. Opening Gloss again brings Studio back. Choose **Quit Gloss** in the menu to stop the background app.
 
@@ -101,7 +107,7 @@ Use **Providers** to add other services. Gloss refreshes connected catalogs when
 
 ## Privacy and storage
 
-- **Local by default.** The recorder uses microphone input. It does not capture meetings, system audio, window contents, browser URLs or clipboard contents. App matching on Mac uses the foreground app's name and bundle ID. The optional insertion helper checks field identity and selection range.
+- **Local by default.** The recorder uses microphone input. It does not capture meetings, system audio, window contents, browser URLs or clipboard contents. App matching on Mac uses the foreground app's name and bundle ID. The insertion helper checks the app, window, field and selection range. Clipboard managers may retain copied drafts, including those pasted into web editors.
 - **External models are optional.** A selected speech service receives finalized audio segments, which may be sent during a long recording. A selected writing service receives transcript text and candidate terms. Cancel cannot retract completed requests. Project context requires separate opt-in for remote writing. Catalog metadata requests carry no dictation or provider credentials to models.dev.
 - **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings. Text that looks sensitive may be skipped. An interrupted take can appear as a temporary recovered transcript until you dismiss it or quit.
 - **Provider keys** last for the session by default. **Remember key** uses OS-backed encryption where available. Other users of your OS login may still be able to access saved content.
