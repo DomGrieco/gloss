@@ -18,6 +18,7 @@ type Take = {
   interrupted?: string
   app?: Destination
   device?: Recording
+  press?: AbortController
   duration?: number
   mic?: boolean
   refining?: boolean
@@ -56,6 +57,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   )
   useEffect(
     () => () => {
+      active.current?.press?.abort()
       controller.current?.abort()
       window.gloss.recorder(null)
     },
@@ -75,6 +77,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   function finish(signal: AbortSignal, review = true) {
     if (controller.current?.signal !== signal) return
     const take = active.current
+    take?.press?.abort()
     if (take?.mic) window.gloss.recorder(null)
     if (take?.grant) window.gloss.endShortcut(take.grant.id, review)
     active.current = undefined
@@ -271,6 +274,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   async function stop() {
     const take = active.current
     if (!take?.device || take.signal.aborted) return
+    take.press?.abort()
     const device = take.device
     take.device = undefined
     setPhase('transcribing')
@@ -323,6 +327,54 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       finish(signal)
     }
   }
+  // Start on press so we don't wait out the hold threshold before listening.
+  // A tap keeps recording until the next click or shortcut.
+  function press(input: number | 'keyboard', start: number) {
+    if (controller.current || isRecording) return
+    void record()
+    const take = active.current
+    if (!take) return
+    const hold = (take.press = new AbortController())
+    const options = { capture: true, signal: hold.signal }
+    const abort = () => {
+      if (active.current === take) cancel()
+    }
+    const release = (event: Event) => {
+      hold.abort()
+      if (active.current !== take || event.timeStamp - start < 400) return
+      if (take.device) void stop()
+      else cancel() // Released while waiting for microphone permission.
+    }
+    // Element blur fires when a click moves focus onto the mic itself.
+    window.addEventListener('blur', abort, { signal: hold.signal })
+    if (input === 'keyboard') {
+      window.addEventListener(
+        'keyup',
+        (event) => {
+          if (
+            event.key.toLowerCase() === 'r' ||
+            event.key === (window.gloss.platform === 'darwin' ? 'Meta' : 'Control')
+          )
+            release(event)
+        },
+        options
+      )
+    } else {
+      window.addEventListener(
+        'pointerup',
+        (event) => {
+          if (event.pointerId === input) release(event)
+        },
+        options
+      )
+      const interrupted = (event: PointerEvent) => {
+        if (event.pointerId === input) abort()
+      }
+      window.addEventListener('pointercancel', interrupted, options)
+      window.addEventListener('lostpointercapture', interrupted, options)
+    }
+  }
+
   async function pause() {
     const take = active.current
     if (!take?.device) return
@@ -391,6 +443,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     seconds,
     level,
     record,
+    press,
     cancel,
     run,
     transcribe,

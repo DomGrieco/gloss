@@ -15,20 +15,35 @@ export async function startRecording(
   preview?: (a: Float32Array) => void,
   microphone?: string
 ): Promise<Recording> {
+  signal.throwIfAborted()
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, ...(microphone ? { deviceId: { exact: microphone } } : {}) },
     video: false,
   })
   const tracks = stream.getTracks()
   let context: AudioContext | undefined
+  let closed = false
   const cleanup = () => {
+    if (closed) return
+    closed = true
     for (const t of tracks) t.stop()
     void context?.close().catch(() => {})
   }
+  // The user can release a hold or cancel while Web Audio is still starting.
+  // Close the track even if the worklet or audio device never becomes ready.
+  let rejectStartup!: (reason: unknown) => void
+  const canceled = new Promise<never>((_, reject) => {
+    rejectStartup = reject
+  })
+  const abortStartup = () => {
+    cleanup()
+    rejectStartup(signal.reason)
+  }
+  signal.addEventListener('abort', abortStartup, { once: true })
   try {
     signal.throwIfAborted()
     const audio = (context = new AudioContext({ sampleRate: SAMPLE_RATE }))
-    await audio.audioWorklet.addModule('./speech-worklet.js')
+    await Promise.race([audio.audioWorklet.addModule('./speech-worklet.js'), canceled])
     signal.throwIfAborted()
     const node = new AudioWorkletNode(audio, 'gloss-input')
     const source = audio.createMediaStreamSource(stream)
@@ -116,7 +131,7 @@ export async function startRecording(
     tracks[0].onended = () => interrupt('The microphone disconnected.')
     source.connect(node)
     node.connect(audio.destination)
-    await audio.resume()
+    await Promise.race([audio.resume(), canceled])
     signal.throwIfAborted()
     if (tracks[0].readyState === 'ended' || interrupted) throw new Error('Microphone disconnected')
     signal.addEventListener('abort', stop, { once: true })
@@ -129,6 +144,8 @@ export async function startRecording(
   } catch (e) {
     cleanup()
     throw e
+  } finally {
+    signal.removeEventListener('abort', abortStartup)
   }
 }
 

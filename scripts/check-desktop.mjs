@@ -135,14 +135,56 @@ try {
     0
   )
   console.log('Verified isolated pill, temporary profile shortcut, cancel and default restoration')
+  // A delayed microphone grant must not leave a mic open after release.
+  await main.evaluate(() => {
+    const open = navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia = async () => {
+      navigator.mediaDevices.getUserMedia = open
+      const stream = await open()
+      window.pendingTrack = stream.getAudioTracks()[0]
+      return new Promise((resolve) => {
+        window.grantMic = () => resolve(stream)
+      })
+    }
+  })
+  await main.getByRole('textbox', { name: 'Your transcript' }).focus()
+  await button('Start recording').hover()
+  await main.mouse.down()
+  await main.waitForFunction(() => !!window.grantMic)
+  await main.waitForTimeout(520)
+  await main.mouse.up()
+  await main.evaluate(() => window.grantMic())
+  await main.waitForFunction(() => window.pendingTrack.readyState === 'ended')
+  await button('Start recording').waitFor()
+  assert.equal(await button('Stop recording').count(), 0)
+  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
+  await main.keyboard.down(modifier)
+  await main.keyboard.down('r')
+  await button('Stop recording').waitFor()
+  await main.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await main.keyboard.up('r')
+  await main.keyboard.up(modifier)
+  await button('Start recording').waitFor()
+  assert.equal(
+    await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
+    0
+  )
+  await main.keyboard.press(modifier + '+r')
+  await button('Stop recording').waitFor()
+  await click('Cancel')
+  await button('Start recording').waitFor()
+  console.log('Verified release before permission, interrupted hold and tap to toggle')
   if (withSpeech) {
-    await trigger(chord)
     const input = main.getByRole('textbox', { name: 'Your transcript' })
-    await button('Stop recording').waitFor()
-    await panel
-      .locator('#words')
-      .filter({ hasText: /order|customer|charge|twice/i })
-      .waitFor({ timeout: 60000 })
+    const waitForLiveWords = async () => {
+      await button('Stop recording').waitFor()
+      await panel
+        .locator('#words')
+        .filter({ hasText: /order|customer|charge|twice/i })
+        .waitFor({ timeout: 90000 })
+    }
+    await trigger(chord)
+    await waitForLiveWords()
     assert.match(await input.inputValue(), /order|customer|charge|twice/i)
     assert.ok(await button('Stop recording').isVisible())
     console.log('Saw live text in both windows')
@@ -183,6 +225,43 @@ try {
       1
     )
     console.log('Verified hidden text and previous draft recovery across a committed segment')
+    await click('New prompt')
+    await main.getByRole('dialog').getByRole('button', { name: 'New prompt' }).click()
+    await click('Voice profiles')
+    await click('Raw dictation')
+    await main.getByRole('switch', { name: 'Live text' }).click()
+    await click('Prompt studio')
+    await button('Start recording').hover()
+    await main.mouse.down()
+    await waitForLiveWords()
+    await main.mouse.up()
+    await main.locator('.output').waitFor({ timeout: 60000 })
+    assert.match(await main.locator('.output').innerText(), /order|customer|charge|twice/i)
+    assert.equal(
+      await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
+      2
+    )
+    const initial = await input.inputValue()
+    await button('Add recording').hover()
+    await main.mouse.down()
+    await waitForLiveWords()
+    await main.mouse.move(20, 20)
+    await main.mouse.up()
+    await main.locator('.output').waitFor({ timeout: 60000 })
+    const combined = await input.inputValue()
+    assert.ok(combined.startsWith(initial) && combined.length > initial.length)
+    assert.equal(
+      await main.evaluate(async () => (await window.gloss.history({ type: 'list' })).items.length),
+      3
+    )
+    await main.keyboard.down(modifier)
+    await main.keyboard.down('r')
+    await waitForLiveWords()
+    await main.keyboard.up('r')
+    await main.keyboard.up(modifier)
+    await main.locator('.output').waitFor({ timeout: 60000 })
+    assert.ok((await input.inputValue()).length > combined.length)
+    console.log('Verified hold-to-talk on both mic buttons and the Studio keyboard shortcut')
   }
   assert.deepEqual(errors, [])
 } finally {

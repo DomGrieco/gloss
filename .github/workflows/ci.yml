@@ -1,5 +1,13 @@
 name: Desktop checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Build and test the packaged app with all local models (5.2 GiB per OS)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,18 +58,33 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - if: ${{ !inputs.package }}
+        run: npm run build
       - if: github.event_name != 'workflow_dispatch'
         run: node scripts/setup.mjs --runtime-only
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' && !inputs.package
         run: node scripts/setup.mjs --speech-check
+      - if: inputs.package
+        run: npm run setup
+      - if: inputs.package
+        run: npm run package
       - run: node scripts/check-platform.mjs
       - name: Test the desktop recorder
-        timeout-minutes: 6
+        timeout-minutes: 8
         env:
+          PACKAGED: ${{ inputs.package }}
           SPEECH_CHECK: ${{ github.event_name == 'workflow_dispatch' && '--speech' || '' }}
         shell: bash
         run: |
+          if [[ "$PACKAGED" == "true" ]]; then
+            bundle="release/v$(node -p 'require("./package.json").version')/Gloss-$(node -p 'process.platform + "-" + process.arch')"
+            case "$RUNNER_OS" in
+              macOS)   export GLOSS_APP="$bundle/Gloss.app/Contents/MacOS/Gloss" ;;
+              Windows) export GLOSS_APP="$bundle/Gloss.exe" ;;
+              Linux)   export GLOSS_APP="$bundle/Gloss" ;;
+            esac
+            test -f "$GLOSS_APP"
+          fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             xvfb-run -a node scripts/check-desktop.mjs "$SPEECH_CHECK"
           else

@@ -574,6 +574,8 @@
     z-index: 1;
   }
   .mic {
+    touch-action: none;
+    user-select: none;
     display: grid;
     place-items: center;
     width: 78px;

@@ -427,6 +427,23 @@ export function Studio({
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const capture = useRef<HTMLElement>(null)
+  const pressedMic = useRef(false)
+  // Both mic buttons share this section. It stays mounted when the compact
+  // composer expands, including if the pointer moves away during a hold.
+  const micControls = {
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      if (!event.isPrimary || event.button !== 0) return
+      pressedMic.current = !s.busy
+      if (s.busy) return
+      capture.current?.setPointerCapture(event.pointerId)
+      s.press(event.pointerId, event.timeStamp)
+    },
+    onClick(event: React.MouseEvent<HTMLButtonElement>) {
+      if (!event.detail || !pressedMic.current) void s.record()
+      pressedMic.current = false
+    },
+  }
   const [config, setConfig] = useState(false)
   const [clear, setClear] = useState(false)
   const active = selectedTerms(profile, packs).length
@@ -444,14 +461,16 @@ export function Studio({
   const showResult = s.result && !s.busy
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (editing || saveFailed || document.querySelector('dialog[open],.result-editor') || e.repeat) return
+      if (editing || saveFailed || document.querySelector('dialog[open],.result-editor')) return
       if (e.key === 'Escape' && s.busy) s.cancel()
       if (!(mac ? e.metaKey : e.ctrlKey)) return
       if (e.key.toLowerCase() === 'r') {
         e.preventDefault()
-        void s.record()
+        if (e.repeat) return
+        if (s.isRecording) void s.record()
+        else s.press('keyboard', e.timeStamp)
       }
-      if (e.key === 'Enter' && hasText && !s.busy) {
+      if (e.key === 'Enter' && !e.repeat && hasText && !s.busy) {
         e.preventDefault()
         void s.run()
       }
@@ -483,6 +502,7 @@ export function Studio({
       <Where profile={profile} connections={connections} />
       <section
         className={'capture' + (compact ? ' compact' : '') + (s.isRecording ? ' recording' : '')}
+        ref={capture}
         aria-label="Dictation"
         inert={editing || saveFailed}
       >
@@ -496,9 +516,10 @@ export function Studio({
               />
               <button
                 aria-label={s.isRecording ? 'Stop recording' : 'Start recording'}
-                disabled={s.busy && !s.isRecording}
+                title={s.isRecording ? 'Stop recording' : 'Click to start or hold to talk'}
+                disabled={s.busy && !s.isRecording && s.phase !== 'asking'}
                 className="mic"
-                onClick={() => void s.record()}
+                {...micControls}
               >
                 {s.isRecording ? (
                   <Square size={23} fill="currentColor" strokeWidth={1.4} />
@@ -523,6 +544,7 @@ export function Studio({
               ) : (
                 <>
                   <Microphones device={settings.microphone} choose={setMicrophone} disabled={s.busy} />
+                  <span>Tap or hold to talk</span>
                   <kbd>{mod} R</kbd>
                 </>
               )}
@@ -562,10 +584,10 @@ export function Studio({
               {compact && !s.isRecording && (
                 <button
                   className="icon-btn"
-                  title={'Add recording  ' + mod + ' R'}
+                  title={'Add recording · Click or hold to talk  ' + mod + ' R'}
                   aria-label="Add recording"
                   disabled={s.busy}
-                  onClick={() => void s.record()}
+                  {...micControls}
                 >
                   <Mic size={17} />
                 </button>

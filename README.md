@@ -17,8 +17,8 @@ This is an early desktop release. You can run it without an API key. Install Git
 | Platform | Setup and scope |
 | --- | --- |
 | macOS 15+ | Apple silicon. Install Xcode Command Line Tools with Swift 6. Supports app matching, return to app, and optional insertion. |
-| Windows | x64 is a CI target. ARM64 binaries are pinned but untested. Use the clipboard to transfer drafts. |
-| Linux | Ubuntu 24.04 x64 is a CI target. ARM64 binaries are pinned but untested. Use the clipboard. Shortcut and window behavior can vary by desktop, especially on Wayland. |
+| Windows | Tested on Windows Server 2025 x64. ARM64 dependencies are pinned but untested. Use the clipboard to transfer drafts. |
+| Linux | Tested on Ubuntu 24.04 x64 with Xvfb. ARM64 dependencies are pinned but untested. Use the clipboard. Shortcut and window behavior can vary by desktop, especially on Wayland. |
 
 On Ubuntu, install the native runtime libraries first.
 
@@ -36,7 +36,7 @@ npm start
 
 Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.2.0/`. The Mac build is signed locally and has no Apple notarization.
 
-There are no Intel Mac or mobile builds. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. A CI pass covers a specific runner and configuration, not every device or window manager.
+The [three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
 ## Dictate from another app
 
@@ -47,7 +47,7 @@ There are no Intel Mac or mobile builds. See [desktop checks](https://github.com
 3. Watch the words appear in both windows. Previews run on your device and can change. Gloss transcribes the final audio in nonoverlapping segments, then applies your writing profile.
 4. Review, edit and copy the result. On Mac, **Copy & return** goes back to the original app. Automatic insertion is off by default. It needs macOS Accessibility access and a verified, still-focused editable field with no selection. Gloss never presses Send.
 
-Inside Studio, **Cmd/Ctrl + R** starts or stops recording and **Cmd/Ctrl + Enter** refines the text. You can also paste text, import an audio file or try a built-in example.
+Inside Studio, tap the microphone or **Cmd/Ctrl + R** to toggle recording. Hold either to talk and release to finish. If Studio loses focus during a hold, it cancels the take. The global shortcut is a toggle. Press **Cmd/Ctrl + Enter** to refine, or paste text, import audio or try a built-in example.
 
 ## Make it yours
 
