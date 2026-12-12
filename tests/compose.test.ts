@@ -248,3 +248,45 @@ test('a conversational brief can regroup polite requests and omit a trailing che
   assert.equal(result.text, text)
   assert.equal(withoutHesitations('Does that make sense?'), 'Does that make sense?')
 })
+
+test('spoken estimates stay approximate and attached to the right duration', async () => {
+  const source =
+    "If the pointer isn't near the preview for, I don't know, like 10 seconds or something, fade the preview away. Allow exactly 2 minutes for a retry."
+  const target =
+    "If the pointer isn't near the preview for about 10 seconds, fade it away. Allow exactly 2 minutes for a retry."
+  const run = (transcript: string, text: string) =>
+    refine(
+      transcript,
+      profile,
+      [],
+      runner(async () => ({ text })),
+      signal
+    )
+  for (const word of ['about', 'roughly', 'around', 'approximately']) {
+    const text = target.replace('about', word)
+    const output = await run(source, text)
+    assert.equal(output.reason, 'refined')
+    assert.equal(output.text, text)
+  }
+  for (const text of [
+    target.replace('about ', ''),
+    target.replace('10 seconds', '10 minutes'),
+    target.replace('exactly', 'roughly'),
+    target.replace('about', 'exactly').replace('exactly 2', 'about 2'),
+    target.replace("isn't", 'is'),
+  ]) {
+    const output = await run(source, text)
+    assert.equal(output.reason, 'guarded')
+    assert.equal(output.text, source)
+  }
+  for (const [transcript, text] of [
+    ["I don't know if 10 seconds is enough.", '10 seconds is enough.'],
+    ['Wait at most 3 hours.', 'Wait at least 3 hours.'],
+    ['Wait for 10 seconds.', 'Wait for about 10 seconds.'],
+    [
+      'Use the label “Wait for, I don’t know, like 10 seconds”.',
+      'Use the label “Wait for about 10 seconds”.',
+    ],
+  ])
+    assert.equal((await run(transcript, text)).reason, 'guarded')
+})

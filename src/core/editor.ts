@@ -285,6 +285,24 @@ function openQuestions(text: string) {
 const markup =
   /\b(?:continuation (?:of|from)|continued from|same as|refer to) (?:sentence |line )?s?\d+\b|\bs\d+\b|\b(?:previousExamples|speechHint|soundMatch)\b|["'](?:section|sentences|glossary|transcript|text)["']\s*:|<\/?(?:think|analysis)>|[[(](?:continuation|continued|source|placeholder|insert here|to be filled)\b/gim
 
+// Compare the meaning of a parenthetical estimate without changing the
+// transcript or the model's draft. "I don't know if ..." remains a negation.
+function durationSpeech(s: string) {
+  return s.replace(
+    /\b(for|within|after|in|every|of|to),?[ \t]+i don['’]t know,?[ \t]+like,?[ \t]+(?=\d+(?:\.\d+)?[ \t]+(?:milliseconds?|seconds?|minutes?|hours?|days?|weeks?)\b)/gi,
+    '$1 about '
+  )
+}
+
+function durations(s: string) {
+  const interval =
+    /\b(?:(about|around|roughly|approximately|exactly|at least|at most|less than|more than|up to)[ \t]+)?(\d+(?:\.\d+)?)[ \t]+(milliseconds?|seconds?|minutes?|hours?|days?|weeks?)\b/g
+  return Array.from(s.toLowerCase().matchAll(interval), ([, qualifier, n, unit]) => {
+    const kind = /^(?:around|roughly|approximately)$/.test(qualifier) ? 'about' : qualifier
+    return [kind, n, unit.replace(/s$/, '')].join(' ')
+  }).join('|')
+}
+
 export function preservesDetails(source: string, text: string, brief = false) {
   if (source === text) return true
   const originals = new Set(source.match(markup) ?? [])
@@ -296,6 +314,9 @@ export function preservesDetails(source: string, text: string, brief = false) {
     return false
   for (const token of source.match(exact) ?? []) if (!text.includes(token)) return false
   if ((source.match(numbers) ?? []).join('|') !== (text.match(numbers) ?? []).join('|')) return false
+  source = durationSpeech(source)
+  text = durationSpeech(text)
+  if (durations(source) !== durations(text)) return false
   let cursor = 0
   for (const entity of entities(source)) {
     const index = text.indexOf(entity, cursor)
