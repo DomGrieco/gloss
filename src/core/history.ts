@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { MAX_CHARS, MAX_OUTPUT, MAX_SECONDS } from './schema'
+import { MAX_CHARS, MAX_OUTPUT, MAX_SECONDS, type Destination } from './schema'
+import { rewriteIssue } from './providers'
 
 export const RECENT_LIMIT = 25
 export const dictationSchema = z.strictObject({
@@ -13,6 +14,7 @@ export const dictationSchema = z.strictObject({
     .max(MAX_SECONDS + 1),
   transcript: z.string().min(1).max(MAX_CHARS),
   draft: z.string().min(1).max(MAX_OUTPUT),
+  issue: rewriteIssue.optional(),
 })
 export type Dictation = z.infer<typeof dictationSchema>
 export type Recent = { items: Dictation[]; persistent: boolean; warning?: string }
@@ -24,6 +26,18 @@ export const historyAction = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('clear') }),
 ])
 export type HistoryAction = z.infer<typeof historyAction>
+
+// Only the app name survives a take. Never recreate a paste target or
+// attach the current project's notes to a transcript from another context.
+export function historyOrigin(app?: string): Destination {
+  return { name: app ?? '', bundleId: '', withoutProject: true }
+}
+
+// For a failed "Add recording", draft holds the entire submitted input.
+// Only the newly spoken portion counts toward dictation statistics.
+export function originalInput(entry: Dictation) {
+  return entry.issue ? entry.draft : entry.transcript
+}
 
 export function dictationStats(items: Dictation[]) {
   let seconds = 0,

@@ -8,9 +8,11 @@ import { Connections, type Vault } from '../src/desktop/providers/connections'
 import { completeOnline, transcribeOnline } from '../src/desktop/providers/inference'
 import { entryFromModel, listModels } from '../src/desktop/providers/catalog'
 import { catalogURL, requestJson, type Transport, type Access } from '../src/desktop/providers/http'
-import { normalizeBase, providers, type Kind, type CatalogEntry } from '../src/core/providers'
+import { normalizeBase, ProviderError, providers, type Kind, type CatalogEntry } from '../src/core/providers'
 import { resolveContext, recall } from '../src/core/context'
 import { grounding } from '../src/core/editor'
+import { refine } from '../src/core/refine'
+import { canAutoInsert } from '../src/core/recording'
 import { defaults, type Project } from '../src/core/schema'
 
 const signal = new AbortController().signal
@@ -92,6 +94,38 @@ test('no redirects, body echoes, or accidental key in URL', async () => {
     ),
     /large/
   )
+})
+test('provider errors distinguish access, quota, timeout, transport and format without echoing bodies', async () => {
+  for (const [status, issue] of [
+    [401, 'auth'],
+    [403, 'auth'],
+    [402, 'credit'],
+    [429, 'quota'],
+    [404, 'request'],
+    [400, 'request'],
+    [413, 'request'],
+    [422, 'request'],
+    [408, 'timeout'],
+    [504, 'timeout'],
+    [503, 'provider'],
+    [200, 'incomplete'],
+    [204, 'incomplete'],
+    [0, 'network'],
+  ] as const) {
+    let calls = 0
+    const transport = mock(() => {
+      calls++
+      if (!status) throw new Error('private detail')
+      return new Response(status === 204 ? null : 'private detail', { status })
+    })
+    await assert.rejects(
+      completeOnline(transport, access('gemini'), demo, request, signal),
+      (error) =>
+        error instanceof ProviderError && error.issue === issue && !error.message.includes('private detail'),
+      String(status)
+    )
+    assert.equal(calls, 1)
+  }
 })
 test('live metadata takes priority and models.dev never provides execution URLs', () => {
   const metadata = {
@@ -586,18 +620,113 @@ test('speech clients pass explicit languages and use provider detection when req
   }
 })
 
-test('Gemini Flash uses only supported low-latency options and never changes models', async () => {
+test('a long Neon prompt gets room for reasoning and cannot insert truncated output', async () => {
+  const id = 'gemini-4-neon'
+  const profile = {
+    ...defaults([]).profiles[3],
+    autoInsert: true,
+    model: { id, connection: crypto.randomUUID() },
+  }
+  const original = 'Review the order screen. '.repeat(73) + 'Keep the blue button today.'
+  assert.equal(original.length, 1852)
+  for (const finishReason of ['STOP', 'MAX_TOKENS']) {
+    const sent: { maxOutputTokens: number; thinkingConfig: unknown }[] = []
+    const transport = mock((_url, init) => {
+      const body = JSON.parse(String(init.body))
+      sent.push(body.generationConfig)
+      const draft = JSON.parse(body.contents[0].parts[0].text).transcript
+      return ok({
+        candidates: [
+          {
+            finishReason,
+            content: {
+              parts: [
+                { thought: true, text: 'Private reasoning' },
+                { text: JSON.stringify({ text: draft.replace('Review', 'Check') }) },
+              ],
+            },
+          },
+        ],
+      })
+    })
+    const result = await refine(
+      original,
+      profile,
+      [],
+      {
+        embed: async () => [],
+        complete: (req) => completeOnline(transport, access('gemini'), { ...demo, id }, req, signal),
+      },
+      signal
+    )
+    assert.equal(sent.length, 1)
+    assert.deepEqual(sent[0].thinkingConfig, { thinkingLevel: 'LOW' })
+    assert.equal(sent[0].maxOutputTokens, 5834)
+    const success = finishReason === 'STOP'
+    assert.equal(result.text, success ? original.replace('Review', 'Check') : original)
+    assert.equal(canAutoInsert(profile, result), success)
+  }
+})
+test('invalid transcription replies identify the speech stage and clear the samples', async () => {
+  for (const kind of ['openai', 'deepgram', 'compatible'] as const) {
+    const samples = new Float32Array(1600).fill(0.5)
+    await assert.rejects(
+      transcribeOnline(
+        mock(() => ok({})),
+        access(kind),
+        { ...demo, purpose: 'speech' },
+        samples,
+        signal
+      ),
+      (e) => e instanceof ProviderError && e.issue === 'incomplete' && /speech provider/.test(e.message)
+    )
+    assert.ok(samples.every((n) => n === 0))
+  }
+})
+test('Gemini reserves reasoning tokens only for known LOW models and respects the catalog cap', async () => {
+  const draft = { ...request, maxTokens: 1738 }
+  for (const id of [
+    'gemini-4-neon',
+    'gemini-4-hydrogen',
+    'gemini-4-carbon',
+    'gemini-4-argon',
+    'gemini-3.8-flash',
+  ]) {
+    for (const output of [undefined, 3000]) {
+      const result = await completeOnline(
+        mock((url, req) => {
+          assert.ok(url.endsWith('/models/' + id + ':generateContent'))
+          const { generationConfig } = JSON.parse(String(req.body))
+          assert.deepEqual(generationConfig.thinkingConfig, { thinkingLevel: 'LOW' })
+          assert.equal(generationConfig.maxOutputTokens, output ?? draft.maxTokens + 4096)
+          return ok({ candidates: [{ content: { parts: [{ text: json }] }, finishReason: 'STOP' }] })
+        }),
+        access('gemini'),
+        { ...demo, id, output },
+        draft,
+        signal
+      )
+      assert.deepEqual(result, sample)
+    }
+  }
+})
+
+test('older and unknown Gemini models keep their existing thinking options and output budget', async () => {
   for (const [id, config] of [
     ['gemini-2.5-flash', { thinkingBudget: 0 }],
     ['gemini-3.5-flash-lite', { thinkingLevel: 'MINIMAL' }],
     ['gemini-3.6-flash', { thinkingLevel: 'MINIMAL' }],
     ['gemini-3.1-pro', undefined],
     ['gemini-unlisted', undefined],
+    ['gemini-4-carbon-preview', undefined],
+    ['gemini-3.8-flash-lite', undefined],
   ] as const) {
     const result = await completeOnline(
       mock((url, req) => {
         assert.ok(url.endsWith('/models/' + id + ':generateContent'))
-        assert.deepEqual(JSON.parse(String(req.body)).generationConfig.thinkingConfig, config)
+        const { generationConfig } = JSON.parse(String(req.body))
+        assert.deepEqual(generationConfig.thinkingConfig, config)
+        assert.equal(generationConfig.maxOutputTokens, 1536)
         return ok({ candidates: [{ content: { parts: [{ text: json }] }, finishReason: 'STOP' }] })
       }),
       access('gemini'),
@@ -606,6 +735,70 @@ test('Gemini Flash uses only supported low-latency options and never changes mod
       signal
     )
     assert.deepEqual(result, sample)
+  }
+})
+
+test('unfinished and blocked drafts are rejected once, even when the returned JSON looks complete', async () => {
+  const gemini = (finishReason: string, text = json) => ({
+    candidates: [{ finishReason, content: { parts: [{ text }] }, finishMessage: 'private detail' }],
+  })
+  const output = [{ type: 'message', content: [{ type: 'output_text', text: json }] }]
+  const cases: [Kind, string, unknown][] = [
+    ['gemini', 'limit', gemini('MAX_TOKENS')],
+    ['gemini', 'limit', gemini('CONTINUATION')],
+    ['gemini', 'limit', gemini('MAX_TOKENS', '{"text":"private detail')],
+    ['gemini', 'blocked', gemini('SAFETY')],
+    ['gemini', 'blocked', gemini('ESCALATION')],
+    ['gemini', 'blocked', gemini('PUP_LIMITED_DISABLED')],
+    ['gemini', 'blocked', { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } }],
+    ['gemini', 'incomplete', gemini('OTHER')],
+    ['gemini', 'incomplete', gemini('STOP', 'private detail')],
+    ['gemini', 'incomplete', gemini('STOP', '')],
+    ['gemini', 'incomplete', gemini('STOP', '{}')],
+    ['gemini', 'incomplete', gemini('STOP', '{"text":null}')],
+    ['gemini', 'incomplete', gemini('STOP', '{"text":"  "}')],
+    ['gemini', 'incomplete', { candidates: [] }],
+    ['gemini', 'incomplete', { candidates: [{ content: { parts: [{ text: json }] } }] }],
+    ['anthropic', 'incomplete', { content: [{ type: 'text', text: json }] }],
+    ['compatible', 'incomplete', { choices: [{ finish_reason: null, message: { content: json } }] }],
+    ['anthropic', 'limit', { stop_reason: 'max_tokens', content: [{ type: 'text', text: json }] }],
+    ['anthropic', 'blocked', { stop_reason: 'refusal' }],
+    [
+      'openai',
+      'limit',
+      { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output },
+    ],
+    ['openai', 'blocked', { status: 'incomplete', incomplete_details: { reason: 'content_filter' }, output }],
+    [
+      'openai',
+      'blocked',
+      {
+        status: 'completed',
+        output: [...output, { type: 'message', content: [{ type: 'refusal', refusal: 'private detail' }] }],
+      },
+    ],
+    ['openai', 'incomplete', { status: 'completed', output: [{ ...output[0], status: 'incomplete' }] }],
+    ['compatible', 'limit', { choices: [{ finish_reason: 'length', message: { content: json } }] }],
+    ['nous', 'blocked', { choices: [{ finish_reason: 'content_filter' }] }],
+    ['openrouter', 'blocked', { choices: [{ message: { refusal: 'private detail', content: json } }] }],
+  ]
+  for (const [kind, issue, payload] of cases) {
+    let calls = 0
+    await assert.rejects(
+      completeOnline(
+        mock(() => {
+          calls++
+          return ok(payload)
+        }),
+        access(kind),
+        demo,
+        request,
+        signal
+      ),
+      (e) => e instanceof ProviderError && e.issue === issue && !e.message.includes('private detail'),
+      kind + ' should report ' + issue
+    )
+    assert.equal(calls, 1)
   }
 })
 

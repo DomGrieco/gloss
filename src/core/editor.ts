@@ -24,7 +24,7 @@ export type Runner = {
   complete: (request: Completion, model: string, signal: AbortSignal) => Promise<unknown>
 }
 
-const response = z.strictObject({
+export const editResponse = z.strictObject({
   text: z.string().trim().min(1).max(MAX_CHARS),
 })
 
@@ -326,6 +326,9 @@ export function preservesDetails(source: string, text: string, brief = false) {
   if (tentative.test(source) && !tentative.test(text)) return false
   if (postponed.test(source) && !postponed.test(text) && !/\blater\b/i.test(text)) return false
   if (correction.test(source) && !correction.test(text)) return false
+  // A single missing "only" can broaden a permission even if every
+  // other word in a long request survived.
+  if ((source.match(/\bonly\b/gi) ?? []).length > (text.match(/\bonly\b/gi) ?? []).length) return false
   if (!sameRestrictions(source, text, brief)) return false
   const before = instructions(source)
   const after = instructions(text)
@@ -341,6 +344,13 @@ export function preservesDetails(source: string, text: string, brief = false) {
     if (/\?\s*$/.test(source) && !/\?\s*$/.test(text)) return false
   }
   const kept = new Set(contentWords(text))
+  // "For administrators only" and "only for administrators" both
+  // restrict the audience. Retaining "only" alone isn't enough.
+  const restricted =
+    /\bfor\s+((?:[\p{L}\p{N}-]+\s+){1,5})only\b|\bonly\s+for\s+([\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,4})/giu
+  for (const [, before, after] of source.matchAll(restricted)) {
+    if (contentWords(before ?? after).some((word) => !kept.has(word))) return false
+  }
   const original = [...new Set(contentWords(source))]
   if (original.length >= 5 && original.filter((w) => kept.has(w)).length < original.length * 0.32)
     return false
@@ -365,7 +375,7 @@ export function checkOutput(
   brief = false
 ): Rewrite {
   const declined: Rewrite = { text: transcript, used: [], engine, reason: 'guarded' }
-  const output = response.safeParse(raw)
+  const output = editResponse.safeParse(raw)
   if (!output.success) return declined
   const { text } = output.data
   if (!preservesDetails(transcript, text, brief)) return declined
@@ -445,7 +455,7 @@ export async function editShort(
     .map((t) => t.term.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))
   try {
     const user = JSON.stringify({ terminology, sentence })
-    const repaired = response.safeParse(
+    const repaired = editResponse.safeParse(
       await runner.complete({ task: 'edit', system, user, maxTokens: 350 }, profile.model, signal)
     )
     signal.throwIfAborted()

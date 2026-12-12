@@ -26,6 +26,7 @@ import {
   MAX_OUTPUT,
   styleNames,
   type Delivery,
+  type Destination,
   type Rewrite,
   selectedTerms,
   type Match,
@@ -451,7 +452,7 @@ export function Studio({
     },
   }
   const [config, setConfig] = useState(false)
-  const [previous, setPrevious] = useState<{ text: string; result?: Rewrite }>()
+  const [previous, setPrevious] = useState<{ text: string; result?: Rewrite; origin?: Destination }>()
   const active = selectedTerms(profile, packs).length
   const hasText = !!s.text.trim()
   useEffect(() => {
@@ -585,8 +586,13 @@ export function Studio({
                 className="ghost small"
                 disabled={s.busy}
                 onClick={() => {
-                  setPrevious({ text: s.text, result: s.result })
-                  s.change('')
+                  const origin = s.destination && {
+                    name: s.destination.name,
+                    bundleId: s.destination.bundleId,
+                    withoutProject: s.destination.withoutProject,
+                  }
+                  setPrevious({ text: s.text, result: s.result, origin })
+                  s.change('', null)
                   requestAnimationFrame(() => field.current?.focus())
                 }}
               >
@@ -689,9 +695,13 @@ export function Studio({
       </section>
       {(s.destination || settings.projects.length > 0) && (
         <div className="scope row between" inert={editing}>
-          <span>{s.destination ? 'From ' + s.destination.name : ''}</span>
+          <span>{s.destination?.name ? 'From ' + s.destination.name : ''}</span>
           {!!settings.projects.length && ['auto', 'prompt'].includes(profile.style) && (
-            <ProjectPicker settings={settings} select={setProject} disabled={s.busy} />
+            <ProjectPicker
+              settings={s.destination?.withoutProject ? { ...settings, project: 'none' } : settings}
+              select={setProject}
+              disabled={s.busy}
+            />
           )}
         </div>
       )}
@@ -727,7 +737,7 @@ export function Studio({
           <button
             className="link"
             onClick={() => {
-              s.change(previous.text)
+              s.change(previous.text, previous.origin ?? null)
               s.setResult(previous.result)
               setPrevious(undefined)
             }}

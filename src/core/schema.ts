@@ -9,6 +9,7 @@ import {
   type CloudResult,
   type ConnectionInput,
   type Purpose,
+  type RewriteIssue,
 } from './providers'
 
 export const PACK_SCHEMA = 'gloss.domain-pack/1'
@@ -127,6 +128,7 @@ export type Memory = z.infer<typeof memorySchema>
 export type Destination = {
   name: string
   bundleId: string
+  withoutProject?: true
   canInsert?: boolean
   accessDenied?: boolean
   token?: string
@@ -248,6 +250,7 @@ export type Rewrite = {
   retained?: number
   sections?: number
   problem?: string
+  issue?: RewriteIssue
   reason: 'refined' | 'unchanged' | 'raw' | 'unavailable' | 'guarded' | 'literal'
 }
 export type Bridge = {

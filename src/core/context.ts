@@ -76,9 +76,9 @@ export function resolveContext(
   app?: Destination
 ): Context {
   const style = profile.style === 'auto' ? destinationFor(text, app) : profile.style
-  const route: Route = { style, app: app?.name }
+  const route: Route = { style, app: app?.name || undefined }
   // Never blend work history into direct messages, posts or unedited text.
-  if (style !== 'prompt' || choice === 'none') return { route }
+  if (style !== 'prompt' || choice === 'none' || app?.withoutProject) return { route }
   const matches =
     choice === 'auto'
       ? projects.filter((p) => [p.name, ...p.aliases].some((s) => s.length >= 3 && termPattern(s).test(text)))

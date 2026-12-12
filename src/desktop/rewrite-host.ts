@@ -1,6 +1,6 @@
 import type { Connections } from './providers/connections'
 import type { Completion } from '../core/editor'
-import { modelTitle, connectionIssue } from '../core/providers'
+import { modelTitle, connectionIssue, ProviderError, type RewriteIssue } from '../core/providers'
 import { utilityProcess } from 'electron'
 import { join } from 'node:path'
 import { dictionaryTexts } from '../core/match'
@@ -85,7 +85,7 @@ export class RewriteHost {
     signal.throwIfAborted()
     const child = this.worker()
     return new Promise<Rewrite>((resolve, reject) => {
-      let problem: string | undefined
+      let problem: { problem: string; issue: RewriteIssue } | undefined
       let closed = false
       const done = (result: Rewrite) => {
         if (closed) return
@@ -96,7 +96,7 @@ export class RewriteHost {
         child.off('error', failed)
         this.idle = setTimeout(() => this.stop(), 120000)
         if (signal.aborted) reject(signal.reason)
-        else resolve(problem ? { ...result, problem } : result)
+        else resolve(problem ? { ...fallback, ...problem } : result)
       }
       const failed = () => done(fallback)
       const cancel = () => {
@@ -110,7 +110,7 @@ export class RewriteHost {
           const output = await this.connections.complete(profile.model, request, signal)
           return { reply: true, output }
         } catch (e) {
-          problem = connectionIssue(e)
+          problem = { problem: connectionIssue(e), issue: e instanceof ProviderError ? e.issue : 'provider' }
           return { reply: true, failed: true }
         }
       }

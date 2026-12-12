@@ -59,7 +59,12 @@ async function start(restart = false) {
     if (msg.type() === 'error') errors.push(msg.text().slice(0, 200))
   })
   const actual = await app.evaluate(
-    ({ app, clipboard, dialog }, [path, directory]) => {
+    ({ app, clipboard, dialog, Tray }, [path, directory]) => {
+      const setMenu = Tray.prototype.setContextMenu
+      Tray.prototype.setContextMenu = function (menu) {
+        globalThis.testMenu = menu
+        return setMenu.call(this, menu)
+      }
       clipboard.writeText = (s) => {
         globalThis.testCopy = s
       }
@@ -290,9 +295,12 @@ try {
   ])
   await click('Remove pack')
   await click('Remove')
+  // The saved selection remounts the import field when removal completes.
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.getByLabel('Import pack file').setInputFiles(exportFile)
   await click('Install pack')
-  await page.getByRole('heading', { name: 'Studio terms' }).waitFor()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.getByRole('heading', { name: 'Studio terms', exact: true }).waitFor()
   await page.getByLabel('Import pack file').setInputFiles(exportFile)
   await page
     .getByRole('alert')
@@ -447,6 +455,8 @@ try {
   }
   const vendorCalls = []
   let audioRequests = 0
+  let speechText = 'Um, please keep the source recording local next time.'
+  let truncateNext = false
   const dummy = 'synthetic-session-token'
   mockServer = createServer((req, res) => {
     let input = ''
@@ -469,7 +479,7 @@ try {
         assert.match(input, /RIFF/)
         assert.match(input, /manual-speech/)
         audioRequests++
-        return respond({ text: 'Um, please keep the source recording local next time.' })
+        return respond({ text: speechText })
       }
       if (req.url !== '/v1/chat/completions') {
         res.statusCode = 404
@@ -479,6 +489,10 @@ try {
       const data = JSON.parse(body.messages[1].content)
       vendorCalls.push(data)
       assert.ok(Array.isArray(data.glossary))
+      if (truncateNext) {
+        truncateNext = false
+        return respond({ choices: [{ message: { content: '{"text":"Partial' }, finish_reason: 'length' }] })
+      }
       const output = { text: data.transcript.replace('Um, please', 'Please') }
       respond({ choices: [{ message: { content: JSON.stringify(output) }, finish_reason: 'stop' }] })
     })
@@ -526,6 +540,62 @@ try {
   assert.equal(audioRequests, 2)
   console.log('Local previews made zero extra external audio requests')
   await clear()
+  const original =
+    'Um, please check all.' +
+    Array.from(
+      { length: 20 },
+      (_, i) =>
+        ` For route ${i + 1}, show the stop names on the offline map and preserve the saved order of stops.`
+    ).join('')
+  assert.equal(original.length, 1852)
+  speechText = original
+  truncateNext = true
+  const beforeLimit = vendorCalls.length
+  await click('Start recording')
+  await live()
+  await click('Stop recording')
+  assert.equal(await result(), original)
+  assert.match(await page.locator('.result-foot').innerText(), /output limit/i)
+  assert.equal(audioRequests, 3)
+  assert.equal(vendorCalls.length, beforeLimit + 1)
+  assert.equal(vendorCalls.at(-1).transcript, original)
+  const transcript = page.getByRole('textbox', { name: 'Your transcript' })
+  assert.equal(await transcript.inputValue(), original)
+  await clear()
+  const latest = await page.evaluate(async () => (await window.gloss.history({ type: 'list' })).items[0])
+  assert.equal(latest.issue, 'limit')
+  assert.equal(latest.transcript, original)
+  assert.equal(latest.draft, original)
+
+  const unrelated = 'Leave this unfinished paragraph alone.'
+  await fill('Your transcript', unrelated)
+  const openLatest = async () => {
+    await click('Dictations')
+    await page.locator('.history-row .history-text').first().click()
+    await page
+      .getByRole('dialog')
+      .getByText(/Output limit reached/)
+      .waitFor()
+    await page.getByRole('button', { name: 'Copy original', exact: true }).waitFor()
+    await click('Open in Studio')
+  }
+  await openLatest()
+  await click('Keep working')
+  await click('Prompt studio')
+  assert.equal(await transcript.inputValue(), unrelated)
+  await openLatest()
+  await click('Replace draft')
+  assert.equal(await transcript.inputValue(), original)
+  assert.equal(await page.locator('.output').count(), 0)
+  assert.equal(vendorCalls.length, beforeLimit + 1)
+  assert.equal(audioRequests, 3)
+  await click('Refine prompt')
+  assert.equal(await result(), original.replace('Um, please', 'Please'))
+  assert.equal(vendorCalls.length, beforeLimit + 2)
+  assert.equal(vendorCalls.at(-1).transcript, original)
+  assert.equal(audioRequests, 3)
+  console.log('Output limit preserved the dictation and Studio required an explicit retry')
+  await clear()
   await fill('Your transcript', 'Um, please add a note to the saved route in Atlas. Keep the original map.')
   await click('Refine prompt')
   assert.equal(await result(), 'Please add a note to the saved route in Atlas. Keep the original map.')
@@ -540,6 +610,69 @@ try {
   await click('Refine prompt')
   await result()
   assert.ok(vendorCalls.slice(n).some((v) => v.project?.description.includes('offline route editor')))
+  const prefix = await transcript.inputValue()
+  speechText = 'Leave the other controls where they are.'
+  truncateNext = true
+  await click('Add recording')
+  await live()
+  await click('Stop recording')
+  const combined = prefix + ' ' + speechText
+  assert.equal(await result(), combined)
+  await clear()
+  await openLatest()
+  assert.equal(await transcript.inputValue(), combined)
+  assert.equal(await page.getByLabel('Project context', { exact: true }).inputValue(), 'none')
+  await transcript.fill('')
+  await transcript.fill(combined)
+  assert.equal(await page.getByLabel('Project context', { exact: true }).inputValue(), 'none')
+  await click('Refine prompt')
+  await result()
+  assert.equal(vendorCalls.at(-1).project, undefined)
+  await clear()
+  await click('Undo')
+  assert.equal(await page.getByLabel('Project context', { exact: true }).inputValue(), 'none')
+  await pick('Project context', 'auto')
+  await page.waitForFunction(() => document.querySelector('.project-picker select').value === 'auto')
+  await click('Refine again')
+  await result()
+  assert.ok(vendorCalls.at(-1).project?.description.includes('offline route editor'))
+  await clear()
+  console.log('Reopening an appended take kept the full input and required explicit project selection')
+
+  // A privacy skip returns a valid list without the new entry. Even with
+  // another unsaved draft, the spoken words must outlive the floating pill.
+  const latestId = await page.evaluate(async () => (await window.gloss.history({ type: 'list' })).items[0].id)
+  await fill('Your transcript', unrelated)
+  speechText = 'Use the sample address test@example.invalid for this exercise.'
+  truncateNext = true
+  await app.evaluate(() => {
+    globalThis.testMenu.items
+      .find((item) => item.label === 'Dictate with')
+      .submenu.items.find((item) => item.label.startsWith('Automatic'))
+      .click()
+  })
+  await live()
+  await click('Stop recording')
+  await page.waitForFunction((s) => {
+    const input = document.querySelector('.source')
+    return !input?.disabled && input?.value === s
+  }, unrelated)
+  assert.equal(
+    await page.evaluate(async () => (await window.gloss.history({ type: 'list' })).items[0].id),
+    latestId
+  )
+  await click('Dictations')
+  await page.getByText('Review transcript', { exact: true }).click()
+  assert.equal(await page.getByLabel('Recovered transcript').inputValue(), speechText)
+  await click('Dismiss')
+  await page.locator('.recovery').waitFor({ state: 'detached' })
+  await click('Prompt studio')
+  assert.equal(await transcript.inputValue(), unrelated)
+  await transcript.fill('')
+  assert.equal(audioRequests, 5)
+  console.log(
+    'Skipped private take stayed recoverable in memory without replacing a draft or entering history'
+  )
   assert.ok(!(await readFile(join(data, 'connections.json'), 'utf8')).includes(dummy))
   const before = vendorCalls.length
   const protectedCalls = await page.evaluate(async () => {
@@ -567,7 +700,7 @@ try {
   })
   assert.deepEqual(protectedCalls, [true, false, true, true, true])
   assert.equal(vendorCalls.length, before)
-  assert.equal(audioRequests, 2)
+  assert.equal(audioRequests, 5)
   await app.close()
   await start(true)
   assert.equal(await page.evaluate(async () => (await window.gloss.catalog()).connections[0].ready), false)

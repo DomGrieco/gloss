@@ -199,6 +199,58 @@ test('unchanged long drafts keep punctuation-free boundaries intact', async () =
   assert.equal(draft.text, source)
 })
 
+test('long sentences use whole words when checking the last part of a request', async () => {
+  const start = 'alpha '.repeat(59)
+  const source = start + 'extraordinary'
+  const edit = (text: string) =>
+    refine(
+      source,
+      profile,
+      [],
+      runner(async () => ({ text })),
+      signal
+    )
+  assert.equal((await edit(source)).reason, 'unchanged')
+  assert.equal((await edit(source + '.')).reason, 'refined')
+  const missing = await edit(start.trim())
+  assert.equal(missing.reason, 'guarded')
+  assert.equal(missing.text, source)
+})
+
+test('a word across the passage boundary cannot mask a dropped restriction', async () => {
+  for (const count of [59, 60, 119, 120, 179]) {
+    const start = 'alpha '.repeat(count) + 'dashboard'
+    const source = start + ' for administrators only'
+    const edit = (text: string) =>
+      refine(
+        source,
+        profile,
+        [],
+        runner(async () => ({ text })),
+        signal
+      )
+    assert.equal((await edit(source)).reason, 'unchanged')
+    assert.equal((await edit(source + '.')).reason, 'refined')
+    const missing = await edit(start + '.')
+    assert.equal(missing.reason, 'guarded')
+    assert.equal(missing.text, source)
+    assert.equal((await edit(start + ' for administrators.')).reason, 'guarded')
+    assert.equal((await edit(start + ' only.')).reason, 'guarded')
+    const restricted = start + ' only for administrators and support team members'
+    for (const text of [start + ' only.', start + ' only for support team members.']) {
+      const lost = await refine(
+        restricted,
+        profile,
+        [],
+        runner(async () => ({ text })),
+        signal
+      )
+      assert.equal(lost.reason, 'guarded')
+      assert.equal(lost.text, restricted)
+    }
+  }
+})
+
 test('API editing checks short instructions, extra actions, headings, and real questions', async () => {
   for (const [source, text] of [
     ['Disable alerts. Keep the daily report.', 'Keep the daily report.'],

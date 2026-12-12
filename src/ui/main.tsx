@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { starter } from '../core/library'
+import { historyOrigin } from '../core/history'
 import { memoryFor, resolveContext, sensitive } from '../core/context'
 import { validateSettings, type Settings, type Profile, type Rewrite } from '../core/schema'
 import { Mark, Modal, PackIcon, type Save } from './common'
@@ -36,6 +37,7 @@ const links = [
   { key: 'providers', title: 'Providers', icon: Cable },
 ] as const
 type Page = (typeof links)[number]['key']
+type StudioRequest = { kind: 'example'; text: string } | { kind: 'dictation'; text: string; app?: string }
 const keys = window.gloss.platform === 'darwin' ? '⌃ ⌥ Space' : 'Ctrl Alt Space'
 
 function App({
@@ -60,7 +62,7 @@ function App({
   const [notice, setNotice] = useState('')
   const [shortcut, setShortcut] = useState(false)
   const [models, setModels] = useState<string[]>([])
-  const [request, setRequest] = useState<string>()
+  const [request, setRequest] = useState<StudioRequest>()
   const [editing, setEditing] = useState(false)
   const notification = useRef<number | undefined>(undefined)
   const workspace = useRef<HTMLElement>(null)
@@ -146,18 +148,20 @@ function App({
       profiles: settings.profiles.map((p) => (p.id === profileId ? { ...p, ...patch } : p)),
     })
   }
-  const runExample = (text: string) => {
+  const loadStudio = (next: StudioRequest) => {
+    if (studio.busy || editing) return
+    setRequest(undefined)
     navigate('studio')
-    studio.change(text, true)
-    void studio.run(text, undefined, null)
+    studio.change(next.text, next.kind === 'dictation' ? historyOrigin(next.app) : null)
+    // A recovered transcript may have been recorded with a different
+    // provider or in another app. Only Refine can send it again.
+    if (next.kind === 'example') void studio.run(next.text, undefined, null)
   }
-  const example = (text: string) => {
-    if (studio.text.trim()) {
-      setRequest(text)
-      return
-    }
-    runExample(text)
+  const requestStudio = (next: StudioRequest) => {
+    if (studio.text.trim()) setRequest(next)
+    else loadStudio(next)
   }
+  const example = (text: string) => requestStudio({ kind: 'example', text })
   const accept = async (result: Rewrite) => {
     if (lastAccepted === result) return
     setLastAccepted(result)
@@ -341,7 +345,9 @@ function App({
               setEditing,
             }}
             setMicrophone={(microphone) => void save({ ...settings, microphone })}
-            setProject={(project) => void save({ ...settings, project })}
+            setProject={async (project) => {
+              if (await save({ ...settings, project })) studio.allowProject()
+            }}
             accept={accept}
             editProfile={() => navigate('profiles')}
             manageProviders={() => navigate('providers')}
@@ -354,6 +360,7 @@ function App({
             busy={studio.busy}
             recoveries={studio.recoveries}
             dismiss={studio.dismissRecovery}
+            openOriginal={(text, app) => requestStudio({ kind: 'dictation', text, app })}
           />
         )}
         {page === 'library' && (
@@ -401,20 +408,20 @@ function App({
         </div>
       )}
       {request && (
-        <Modal title="Try this example?" onClose={dismissRequest}>
+        <Modal
+          title={request.kind === 'example' ? 'Try this example?' : 'Open this transcript in Studio?'}
+          onClose={dismissRequest}
+        >
           <p>This replaces your current transcript and draft. Copy anything you want to keep first.</p>
+          {request.kind === 'dictation' && (
+            <p>Review the original and choose a profile before you refine it. Opening it sends nothing.</p>
+          )}
           <footer className="actions">
             <button className="secondary" onClick={dismissRequest}>
               Keep working
             </button>
-            <button
-              className="primary"
-              onClick={() => {
-                setRequest(undefined)
-                runExample(request)
-              }}
-            >
-              Use example
+            <button className="primary" disabled={blocked} onClick={() => loadStudio(request)}>
+              {request.kind === 'example' ? 'Use example' : 'Replace draft'}
             </button>
           </footer>
         </Modal>

@@ -14,15 +14,37 @@ function auth({ kind, key }: Access): Record<string, string> {
 
 function statusError(code: number) {
   if (code === 401 || code === 403)
-    return 'Access denied. Check the API key and the models available to this account.'
-  if (code === 402) return 'This provider requires more credit. Check your account or choose another model.'
-  if (code === 429) return 'The provider reached a quota or rate limit. Wait or choose another model.'
-  if (code === 404) return 'Endpoint or model unavailable. Check the base URL and refresh the model list.'
+    return new ProviderError(
+      'Access denied. Check the API key and the models available to this account.',
+      'auth'
+    )
+  if (code === 402)
+    return new ProviderError(
+      'This provider requires more credit. Check your account or choose another model.',
+      'credit'
+    )
+  if (code === 429)
+    return new ProviderError(
+      'The provider reached a quota or rate limit. Wait or choose another model.',
+      'quota'
+    )
+  if (code === 404)
+    return new ProviderError(
+      'Endpoint or model unavailable. Check the base URL and refresh the model list.',
+      'request'
+    )
+  if (code === 408 || code === 504)
+    return new ProviderError('The provider took too long to respond.', 'timeout')
   if (code === 400 || code === 422)
-    return 'This model rejected the request. Check its supported features or choose another model.'
-  if (code === 413) return 'The input was too large for this model. Try a shorter recording.'
-  if (code >= 300 && code < 400) return 'The provider redirected the request. Enter its final API base URL.'
-  return 'Provider unavailable (HTTP ' + code + '). Please try again later.'
+    return new ProviderError(
+      'This model rejected the request. Check its supported features or choose another model.',
+      'request'
+    )
+  if (code === 413)
+    return new ProviderError('The input was too large for this model. Try a shorter excerpt.', 'request')
+  if (code >= 300 && code < 400)
+    return new ProviderError('The provider redirected the request. Enter its final API base URL.', 'request')
+  return new ProviderError('Provider unavailable (HTTP ' + code + '). Please try again later.')
 }
 
 // Reject reflected keys after decoding JSON. Also check the final text
@@ -69,9 +91,9 @@ export async function requestJson(
     })
     if (!res.ok) {
       await res.body?.cancel().catch(() => {})
-      throw new ProviderError(statusError(res.status))
+      throw statusError(res.status)
     }
-    if (!res.body) throw new ProviderError('The provider returned an empty response.')
+    if (!res.body) throw new ProviderError('The provider returned an empty response.', 'incomplete')
     const reader = res.body.getReader()
     const parts: Uint8Array[] = []
     let total = 0
@@ -89,16 +111,13 @@ export async function requestJson(
     try {
       value = JSON.parse(Buffer.concat(parts).toString('utf8'))
     } catch {
-      throw new ProviderError('This endpoint did not return JSON. Check the API address.')
+      throw new ProviderError('This endpoint did not return JSON. Check the API address.', 'incomplete')
     }
     return withoutEcho(value, access?.key ?? '')
   } catch (e) {
     if (e instanceof ProviderError) throw e
     if (signal.aborted) throw signal.reason
-    throw new ProviderError(
-      deadline.aborted
-        ? 'The provider took too long to respond.'
-        : 'Couldn’t reach the provider. Check the address and connection.'
-    )
+    if (deadline.aborted) throw new ProviderError('The provider took too long to respond.', 'timeout')
+    throw new ProviderError('Couldn’t reach the provider. Check the address and connection.', 'network')
   }
 }

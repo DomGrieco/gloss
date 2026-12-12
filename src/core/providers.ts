@@ -145,7 +145,31 @@ export function normalizeBase(value: string, kind: Kind) {
   return u.href.replace(/\/+$/, '')
 }
 
-export class ProviderError extends Error {}
+// Only these categories may accompany a saved dictation. Keep provider
+// payloads, request IDs and account details out of history and the pill.
+export const rewriteIssue = z.enum([
+  'limit',
+  'blocked',
+  'incomplete',
+  'timeout',
+  'network',
+  'auth',
+  'credit',
+  'quota',
+  'request',
+  'provider',
+  'unavailable',
+  'guarded',
+])
+export type RewriteIssue = z.infer<typeof rewriteIssue>
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly issue: RewriteIssue = 'provider'
+  ) {
+    super(message)
+  }
+}
 export const connectionIssue = (error: unknown) =>
   error instanceof ProviderError
     ? error.message

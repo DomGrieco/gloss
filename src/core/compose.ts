@@ -41,13 +41,20 @@ function* windows(source: string) {
 function grounded(source: string, text: string, terms: string[]) {
   const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []
   const ignore =
-    /^(?:and|but|the|you|can|for|are|use|that|this|here|there|please|would|could|just|some|also|like|want|think|really|with|have|about|then|from|should|need|know)$/
+    /^(?:and|but|the|you|can|for|are|use|that|this|here|there|please|would|could|just|some|also|like|want|think|really|with|have|about|then|from|should|need|know|only)$/
   const anchors = (s: string) => words(s).filter((w) => !ignore.test(w))
   const original = new Set(anchors(source))
   const kept = new Set(anchors(text))
   const overlaps = (tokens: string[], reference: Set<string>) => tokens.filter((w) => reference.has(w)).length
   if (original.size && !overlaps([...original], kept)) return false
-  const units = source.match(/[^.!?\n]{1,360}/gu) ?? []
+  // Check whole words first. Slicing a long, intact sentence can invent
+  // a missing word at the boundary. For actual omissions keep the same
+  // fixed windows so a surviving word cannot move into a missing clause.
+  const units = (source.match(/[^.!?\n]+/gu) ?? []).flatMap((sentence) =>
+    sentence.length <= 360 || anchors(sentence).every((word) => kept.has(word))
+      ? [sentence]
+      : (sentence.match(/[^.!?\n]{1,360}/gu) ?? [])
+  )
   for (const unit of units) {
     const tokens = anchors(unit)
     if (!tokens.length) continue

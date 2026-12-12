@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DictationHistory } from '../src/desktop/history'
-import { dictationStats, RECENT_LIMIT } from '../src/core/history'
+import { dictationStats, originalInput, RECENT_LIMIT } from '../src/core/history'
 
 const makeEntry = (draft = 'A synthetic dictation.') => ({
   id: crypto.randomUUID(),
@@ -84,4 +84,31 @@ test('history is bounded and rejects audio or unexpected fields', async (t) => {
   assert.equal(entries.items.at(-1)?.draft, 'Item 2')
   await assert.rejects(h.request({ type: 'add', entry: { ...makeEntry(), audio: [1, 2] } }))
   await assert.rejects(h.request({ type: 'clear', arbitrary: true }))
+})
+
+test('saved originals retain only a known failure category alongside older unlabelled takes', async (t) => {
+  const dir = await directory()
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const history = new DictationHistory(dir, vault)
+  const prior = makeEntry()
+  const original = 'Review all the routes on the map. '.repeat(55).trim()
+  const entry = { ...makeEntry(original), transcript: original, seconds: 165, issue: 'limit' }
+  await history.request({ type: 'add', entry: prior })
+  await history.request({ type: 'persist', enabled: true })
+  await history.request({ type: 'add', entry })
+  for (const data of [{ issue: 'server-supplied text' }, { problem: 'server-supplied text' }]) {
+    await assert.rejects(history.request({ type: 'add', entry: { ...entry, ...data } }))
+  }
+  const after = new DictationHistory(dir, vault)
+  await after.open()
+  assert.deepEqual((await after.request({ type: 'list' })).items, [entry, prior])
+  assert.equal(after.latest?.draft, original)
+})
+
+test('retry includes the typed prefix on a failed recording without counting it as speech', () => {
+  const input = 'Limit the change to the dashboard. Adjust the panel.'
+  const entry = { ...makeEntry(input), transcript: 'Adjust the panel.' }
+  assert.equal(originalInput({ ...entry, issue: 'limit' }), input)
+  assert.equal(originalInput(entry), entry.transcript)
+  assert.deepEqual(dictationStats([entry]), { words: 3, wpm: 60 })
 })

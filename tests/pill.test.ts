@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaults, validateSettings, type Rewrite } from '../src/core/schema'
 import { defaultPillSeconds, fadeMs, nearPill, PillLifetime, resultForPill } from '../src/core/pill'
+import { canAutoInsert, issueFor, issueLabels } from '../src/core/recording'
+import { rewriteIssue } from '../src/core/providers'
 const settings = defaults([])
 const profile = settings.profiles[0]
 const draft: Rewrite = {
@@ -43,6 +45,30 @@ test('a clipboard fallback or unconfirmed edit never reports insertion', () => {
   assert.match(resultForPill('take', profile, { ...draft, delivery: 'access' }).message, /Accessibility/)
   assert.match(resultForPill('take', profile, { ...draft, delivery: 'noField' }).message, /⌘V/)
   assert.equal(resultForPill('take', profile, draft).message, 'Ready to copy')
+})
+test('the pill and history use safe categories and never insert a failed rewrite', () => {
+  const active = { ...profile, autoInsert: true, capitalize: true }
+  const original = 'please keep the last sentence.'
+  for (const issue of rewriteIssue.options) {
+    const failure: Rewrite = {
+      text: original,
+      engine: 'test',
+      reason: 'unavailable',
+      used: [],
+      problem: 'private server details',
+      issue,
+    }
+    const pill = resultForPill('take', active, failure)
+    assert.equal(pill.warning, true)
+    assert.equal(pill.text, original)
+    assert.equal(pill.message, issueLabels[issue] + ' · Original kept')
+    assert.ok(!JSON.stringify(pill).includes('private server details'))
+    assert.equal(canAutoInsert(active, failure), false)
+    assert.equal(canAutoInsert(active, { ...draft, issue }), false)
+  }
+  assert.equal(issueFor({ ...draft, reason: 'guarded' }), 'guarded')
+  assert.equal(issueFor({ ...draft, reason: 'unavailable' }), 'unavailable')
+  assert.equal(issueFor(draft), undefined)
 })
 test('the pointer can approach or read a result indefinitely and reverse the fade', () => {
   const panel = { x: -500, y: 300, width: 450, height: 190 }

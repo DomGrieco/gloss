@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAX_CHARS, type Destination, type Profile, type Rewrite } from '../core/schema'
-import { forInsertion, RecordingQueue, type ShortcutGrant, type ShortcutEnd } from '../core/recording'
+import {
+  forInsertion,
+  issueFor,
+  RecordingQueue,
+  type ShortcutGrant,
+  type ShortcutEnd,
+} from '../core/recording'
 import { chunks } from '../core/audio'
+import { RECENT_LIMIT } from '../core/history'
 import { startRecording, decodeAudio, type Recording } from './record'
 
-export type Recovery = { id: string; text: string; name: string }
+export type Recovery = { id: string; text: string; name: string; app?: string }
 type Phase = 'ready' | 'asking' | 'recording' | 'transcribing' | 'refining' | 'saving'
 type Take = {
   id: string
@@ -39,8 +46,8 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
   const recover = (take: Take) => {
     const partial = take.heard.join(' ').trim()
     if (!partial || !take.grant) return
-    const entry = { id: take.id, text: partial, name: take.profile.name }
-    setRecoveries((items) => [entry, ...items.filter((i) => i.id !== entry.id)].slice(0, 25))
+    const entry = { id: take.id, text: partial, name: take.profile.name, app: take.app?.name }
+    setRecoveries((items) => [entry, ...items.filter((i) => i.id !== entry.id)].slice(0, RECENT_LIMIT))
   }
   const [phase, setPhase] = useState<Phase>('ready')
   const [progress, setProgress] = useState('')
@@ -103,11 +110,23 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     setCommitted('')
     setPaused(false)
   }
-  function change(next: string, reset = false) {
+  function change(next: string, origin?: Destination | null) {
     setText(next)
     setResult(undefined)
     setError('')
-    if (!next || reset) setDestination(undefined)
+    // A cut followed by Undo is still the same private draft. Only an
+    // explicit new prompt or project selection lifts its project restriction.
+    if (origin !== undefined || (!next && !destination?.withoutProject)) {
+      setHistoryWarning('')
+      setDestination(origin ?? undefined)
+    }
+  }
+  function allowProject() {
+    if (!destination?.withoutProject) return
+    setDestination((current) => {
+      if (current !== destination) return current
+      return current.name ? { name: current.name, bundleId: '' } : undefined
+    })
   }
   function cancel() {
     const op = controller.current
@@ -145,6 +164,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
       }
       if (take?.mic && take.duration) {
         take.sealed = true
+        const issue = issueFor(output)
         setPhase('saving')
         setProgress('Saving dictation…')
         await window.gloss
@@ -154,14 +174,18 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
               id: take.id,
               created: Date.now(),
               profile: used.name,
-              app: take.app?.name,
+              app: take.app?.name || undefined,
               seconds: take.duration,
               transcript: take.heard.join(' '),
-              draft: forInsertion(output, used),
+              draft: issue ? draft : forInsertion(output, used),
+              issue,
             },
           })
           .then((view) => {
-            if (!take.preserve && view.items.some((item) => item.id === take.id)) savedTake.current = next
+            const saved = view.items.some((item) => item.id === take.id)
+            if (!take.preserve && saved) savedTake.current = next
+            // A privacy skip resolves normally but leaves no history row.
+            if (take.preserve && !saved) recover(take)
             setHistoryWarning(view.warning ?? '')
           })
           .catch(() => {
@@ -505,6 +529,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     transcribe,
     setResult,
     destination,
+    allowProject,
     release: () => setDestination(undefined),
   }
 }

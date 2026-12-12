@@ -15,6 +15,7 @@ import {
   type Project,
 } from '../src/core/schema'
 import { destinationFor, messageBody, memoryFor, recall, resolveContext } from '../src/core/context'
+import { historyOrigin } from '../src/core/history'
 import { checkOutput, preservesDetails, chooseTerms } from '../src/core/editor'
 import { refine, type Runner } from '../src/core/refine'
 import { dictionaryTexts, rank, termPattern } from '../src/core/match'
@@ -123,6 +124,32 @@ test('automatic routing uses focused app, explicit intent and manual overrides',
     }).route.style,
     'message'
   )
+})
+test('reopening dictations keeps routing hints without a paste target, project or filing permission', () => {
+  const text = 'Running late for dinner after the Atlas meeting.'
+  const shared = { ...profile, shareProject: true, model: { id: 'test', connection: crypto.randomUUID() } }
+  for (const [name, style] of [
+    ['Messages', 'message'],
+    ['LinkedIn', 'social'],
+    ['Codex', 'prompt'],
+    [undefined, 'prompt'],
+  ] as const) {
+    const origin = historyOrigin(name)
+    assert.equal(origin.token, undefined)
+    assert.equal(origin.canInsert, undefined)
+    for (const choice of ['auto', 'atlas']) {
+      const context = resolveContext(text, shared, [localProject], choice, origin)
+      assert.deepEqual(context, { route: { style, app: name } })
+    }
+  }
+  const forced = resolveContext(
+    text,
+    { ...shared, style: 'prompt' },
+    [localProject],
+    'auto',
+    historyOrigin('Messages')
+  )
+  assert.equal(forced.route.projectId, undefined)
 })
 test('project matching is explicit, unambiguous and scoped to agent prompts', () => {
   const projects = [localProject, { ...localProject, name: 'Sky', id: 'sky', aliases: ['Other tool'] }]

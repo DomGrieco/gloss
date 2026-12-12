@@ -46,6 +46,11 @@
     background: var(--side);
   }
 }
+.recovery summary {
+  cursor: pointer;
+  margin: 12px 0;
+  color: var(--ink);
+}
 .recovery textarea {
   background: var(--soft);
   color: var(--ink);

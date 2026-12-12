@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Destination, Profile, Rewrite } from './schema'
+import type { RewriteIssue } from './providers'
 
 export const recorderState = z.strictObject({
   id: z.uuid(),
@@ -36,10 +37,31 @@ export type RecorderResult = {
 export type RecorderAction = 'stop' | 'pause' | 'cancel'
 export type ShortcutGrant = { id: string; profileId: string; revision: string; destination?: Destination }
 
+export function issueFor(output: Rewrite): RewriteIssue | undefined {
+  if (output.issue) return output.issue
+  if (output.problem) return 'provider'
+  if (output.reason === 'guarded' || output.reason === 'unavailable') return output.reason
+}
+
+export const issueLabels: Record<RewriteIssue, string> = {
+  limit: 'Output limit reached',
+  blocked: 'Provider blocked the reply',
+  incomplete: 'Incomplete reply',
+  timeout: 'Provider timed out',
+  network: 'Connection failed',
+  auth: 'Check provider access',
+  credit: 'Check provider credit',
+  quota: 'Rate or quota limit',
+  request: 'Request rejected',
+  provider: 'Provider error',
+  unavailable: 'Model unavailable',
+  guarded: 'Meaning may have changed',
+}
+
 export function canAutoInsert(profile: Profile, output: Rewrite) {
   return (
     profile.autoInsert === true &&
-    !output.problem &&
+    !issueFor(output) &&
     !output.retained &&
     ['refined', 'raw', 'unchanged', 'literal'].includes(output.reason) &&
     !!output.text.trim()
@@ -47,11 +69,7 @@ export function canAutoInsert(profile: Profile, output: Rewrite) {
 }
 
 export function forInsertion(output: Rewrite, profile: Profile) {
-  if (
-    !profile.capitalize ||
-    profile.style === 'verbatim' ||
-    ['literal', 'unavailable', 'guarded'].includes(output.reason)
-  )
+  if (!profile.capitalize || profile.style === 'verbatim' || output.reason === 'literal' || issueFor(output))
     return output.text
   // Keep code, identifiers, mixed-case names and literal dictation intact.
   return output.text.replace(

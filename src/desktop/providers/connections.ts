@@ -35,7 +35,8 @@ const protect = (record: RecordData, key: string) =>
   JSON.stringify([record.id, record.kind, record.base, key])
 function reveal(record: RecordData, wrapped: string) {
   const key: unknown = JSON.parse(wrapped)?.[3]
-  if (typeof key !== 'string' || !key || wrapped !== protect(record, key)) throw new ProviderError(noKey)
+  if (typeof key !== 'string' || !key || wrapped !== protect(record, key))
+    throw new ProviderError(noKey, 'auth')
   return key
 }
 
@@ -89,7 +90,10 @@ export class Connections {
   private byId(id: string) {
     const item = this.items.find((p) => p.id === id)
     if (!item)
-      throw new ProviderError('This provider is no longer connected. Choose a model in Voice profiles.')
+      throw new ProviderError(
+        'This provider is no longer connected. Choose a model in Voice profiles.',
+        'request'
+      )
     return item
   }
   private async access(record: RecordData): Promise<Access> {
@@ -99,10 +103,10 @@ export class Connections {
       try {
         key = reveal(record, await this.vault.decrypt(record.sealed))
       } catch {
-        throw new ProviderError('Couldn’t unlock this key. Reconnect the provider.')
+        throw new ProviderError('Couldn’t unlock this key. Reconnect the provider.', 'auth')
       }
     }
-    if (record.requiresKey && !key) throw new ProviderError(noKey)
+    if (record.requiresKey && !key) throw new ProviderError(noKey, 'auth')
     return { kind: record.kind, base: record.base, key }
   }
   private async commit(items: RecordData[]) {
@@ -263,7 +267,10 @@ export class Connections {
     const item = this.byId(choice.connection)
     const model = item.models.find((m) => m.id === choice.id)
     if (!model)
-      throw new ProviderError('Model missing from the provider catalog. Refresh or choose another model.')
+      throw new ProviderError(
+        'Model missing from the provider catalog. Refresh or choose another model.',
+        'request'
+      )
     return { model, access: await this.access(item) }
   }
   async complete(choice: RemoteModel, request: Completion, signal: AbortSignal) {

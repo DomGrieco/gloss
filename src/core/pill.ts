@@ -1,5 +1,5 @@
 import { termForms } from './match'
-import { forInsertion, type RecorderResult } from './recording'
+import { forInsertion, issueFor, issueLabels, type RecorderResult } from './recording'
 import type { Delivery, Profile, Rewrite } from './schema'
 
 export const defaultPillSeconds = 10
@@ -16,15 +16,13 @@ const status: Record<Delivery, string> = {
 
 export function resultForPill(id: string, profile: Profile, output: Rewrite): RecorderResult {
   const text = forInsertion(output, profile)
+  const issue = issueFor(output)
   const warning =
-    !!output.problem ||
-    !!output.retained ||
-    ['guarded', 'unavailable'].includes(output.reason) ||
-    (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
-  const message = output.delivery
-    ? status[output.delivery]
-    : output.problem || output.reason === 'unavailable'
-      ? 'Model unavailable · Original kept'
+    !!issue || !!output.retained || (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
+  const message = issue
+    ? issueLabels[issue] + ' · Original kept'
+    : output.delivery
+      ? status[output.delivery]
       : warning
         ? 'Review before pasting'
         : 'Ready to copy'

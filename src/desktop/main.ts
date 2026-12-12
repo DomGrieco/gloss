@@ -242,7 +242,7 @@ function register() {
       return view
     } finally {
       if (completed && completed.id !== history.latest?.id && (action as { type?: string })?.type === 'add') {
-        completed = { ...completed, warning: true, message: completed.message + ' · Not saved' }
+        completed = { ...completed, warning: true, message: completed.message + ' · Session only' }
       }
       updateTray()
     }
@@ -389,7 +389,11 @@ function register() {
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_CHARS)
         throw new Error('Invalid request')
       const app = z
-        .object({ name: z.string().max(120), bundleId: z.string().max(255) })
+        .object({
+          name: z.string().max(120),
+          bundleId: z.string().max(255),
+          withoutProject: z.literal(true).optional(),
+        })
         .optional()
         .parse(key ? grant?.destination : destination)
       const context = resolveContext(text, profile, prefs.current.projects, prefs.current.project, app)

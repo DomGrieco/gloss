@@ -34,7 +34,7 @@ npm run setup
 npm start
 ```
 
-Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.1/`. The Mac build is signed locally and has no Apple notarization.
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.3.2/`. The Mac build is signed locally and has no Apple notarization.
 
 The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
@@ -56,6 +56,16 @@ The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions
 - **Check the field · Copy if needed** means the editor didn’t confirm the change. If the text is missing, click **Copy** in the pill before pasting. Gloss never retries an uncertain edit.
 
 On Windows and Linux, enable **Copy automatically**, then paste when ready. Interruptions, failed rewrites and flagged results require review.
+
+### Recover a dictation
+
+If the writing model stops early, Gloss keeps the original transcript and skips automatic insertion. The pill shows what happened, for example **Output limit reached**. Open **Dictations** and select the entry to copy the original or choose **Open in Studio**. You can also reopen older entries that have no error label.
+
+Opening a transcript makes no model request. Studio starts with **No project** and keeps the original app name, when available, to help Automatic recognize messages and social posts. Review the text and current profile, select a project if you want its context, then choose **Refine prompt**. This uses the selected writing model and may incur API charges. Gloss never retries a paid request automatically.
+
+If Gloss skips a history entry for privacy or can’t save it, look in Studio for the original. If another draft was already there, open **Dictations → Recovered transcript** before quitting. These temporary copies stay in memory only.
+
+### Record in Studio
 
 After setup, Mac and Windows start in the background by default. Change **Start in the menu bar** or **Start in the system tray** in **Voice profiles**. Opening Gloss again brings Studio back. Choose **Quit Gloss** in the menu to stop the background app.
 
@@ -102,6 +112,8 @@ A fresh installation starts with local speech and Qwen3 4B writing. Existing sel
 2. Enter your Gemini API key in Gloss. **Remember key** is optional. Click **Connect** to fetch the model list.
 3. Review the model and data sharing details, then choose **Use for Automatic** if a suggested Flash model is available. You can also choose any available writing model in **Voice profiles → Post-processing model**. Keep **Transcription model** on Cohere or Parakeet to keep audio local.
 4. Try a short example first. A writing provider receives the transcript and candidate vocabulary. Project sharing stays off on the quick setup path. API usage may incur charges. A missing key or failed request leaves the original available for review.
+
+Gemini counts reasoning and text toward the same [output limit](https://aistudio.google.com/docs/thinking#token-limits). Gloss uses low reasoning on Gemini 4 Neon, Hydrogen, Carbon, Argon and Gemini 3.8 Flash, and reserves extra space for the draft within the model’s advertised limit.
 
 Use **Providers** to add other services. Gloss refreshes connected catalogs when due, roughly daily. [models.dev](https://models.dev/) supplements matching entries with limits, capabilities and estimated prices. Use **Add model by ID** if a model is missing. Compatible endpoints require HTTPS except on loopback. Access, charges and parameter support depend on your provider.
 

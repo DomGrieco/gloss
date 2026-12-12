@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Copy, History, Trash2 } from 'lucide-react'
+import { issueLabels } from '../core/recording'
 import {
   dictationStats,
+  originalInput,
   RECENT_LIMIT,
   type Dictation,
   type HistoryAction,
@@ -17,11 +19,13 @@ export function Dictations({
   busy,
   recoveries,
   dismiss,
+  openOriginal,
 }: {
   notify: Notice
   busy: boolean
   recoveries: Recovery[]
   dismiss: (id: string) => void
+  openOriginal: (text: string, app?: string) => void
 }) {
   const [recent, setRecent] = useState<Recent>()
   const [error, setError] = useState('')
@@ -75,9 +79,18 @@ export function Dictations({
       {recoveries.map((take) => (
         <section key={take.id} className="surface pane recovery">
           <h3>Recovered transcript · {take.name}</h3>
-          <p className="hint">This unfinished recording is available until you dismiss it or quit Gloss.</p>
-          <textarea readOnly aria-label="Recovered transcript" value={take.text} />
+          <p className="hint">
+            Review the words before refining. Gloss keeps up to {RECENT_LIMIT} recovered transcripts in memory
+            until you dismiss them or quit.
+          </p>
+          <details>
+            <summary>Review transcript</summary>
+            <textarea readOnly aria-label="Recovered transcript" value={take.text} />
+          </details>
           <div className="row gap-8">
+            <button className="secondary" disabled={busy} onClick={() => openOriginal(take.text, take.app)}>
+              Open in Studio
+            </button>
             <button className="secondary" onClick={() => void copy(take.text)}>
               Copy transcript
             </button>
@@ -139,7 +152,9 @@ export function Dictations({
           <button className="history-text" onClick={() => setDetail(entry)}>
             <span>{entry.draft}</span>
             <small>
-              {[entry.profile, entry.app, when.format(entry.created)].filter(Boolean).join(' · ')}
+              {[entry.issue && issueLabels[entry.issue], entry.profile, entry.app, when.format(entry.created)]
+                .filter(Boolean)
+                .join(' · ')}
             </small>
           </button>
           <button
@@ -166,23 +181,38 @@ export function Dictations({
             {when.format(detail.created)} · {Math.round(detail.seconds)} seconds
           </p>
           <div className="history-detail">
-            <h3>Draft</h3>
+            {detail.issue && (
+              <p role="status" className="hint">
+                {issueLabels[detail.issue]}. Open the original in Studio to review it and try again.
+              </p>
+            )}
+            <h3>{detail.issue ? 'Original input' : 'Draft'}</h3>
             <p>{detail.draft}</p>
             {detail.draft !== detail.transcript && (
               <>
-                <h3>Original dictation</h3>
+                <h3>{detail.issue ? 'Recorded portion' : 'Original dictation'}</h3>
                 <p>{detail.transcript}</p>
               </>
             )}
           </div>
           <footer className="actions">
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setDetail(undefined)
+                openOriginal(originalInput(detail), detail.app)
+              }}
+            >
+              Open in Studio
+            </button>
             {detail.draft !== detail.transcript && (
               <button className="secondary" onClick={() => void copy(detail.transcript)}>
-                Copy original
+                {detail.issue ? 'Copy recording text' : 'Copy original'}
               </button>
             )}
             <button className="primary" onClick={() => void copy(detail.draft)}>
-              Copy draft
+              {detail.issue ? 'Copy original' : 'Copy draft'}
             </button>
           </footer>
         </Modal>
