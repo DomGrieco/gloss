@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hexRelease } from '../scripts/assets.mjs'
+import { hexRelease, linuxNode } from '../scripts/assets.mjs'
 
 const targets = [
   ['darwin', 'arm64', 'macos-arm64.zip', 'Hex.app/Contents/MacOS/hex'],
@@ -19,6 +19,15 @@ for (const [platform, arch, asset, executable] of targets) {
     assert.equal(release.binarySha === release.sha, platform !== 'darwin')
   })
 }
+
+test('Linux local inference uses a pinned standalone Node binary for each architecture', () => {
+  for (const arch of ['arm64', 'x64']) {
+    const node = linuxNode(arch)
+    assert.equal(node.url, 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-' + arch + '.tar.xz')
+    for (const hash of [node.sha, node.binarySha]) assert.match(hash, /^[a-f0-9]{64}$/)
+  }
+  assert.throws(() => linuxNode('ia32'))
+})
 
 test('unsupported platforms stop before downloading assets', () => {
   for (const [platform, arch] of [

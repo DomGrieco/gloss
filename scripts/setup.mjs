@@ -4,7 +4,7 @@ import { mkdir, rename, unlink } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { hexRelease, models } from './assets.mjs'
+import { hexRelease, linuxNode, models } from './assets.mjs'
 
 async function check(file, sha) {
   const hash = createHash('sha256')
@@ -53,6 +53,29 @@ if (process.platform === 'darwin') {
     )
   }
 } else await install(bin, release.url, release.sha, 0o755)
+
+if (process.platform === 'linux') {
+  const node = linuxNode()
+  const dest = join('vendor', 'node')
+  const archive = join('.cache', node.release + '.tar.xz')
+  await mkdir(dest, { recursive: true })
+  const executable = join(dest, 'bin', 'node')
+  const license = join(dest, 'LICENSE')
+  if (!existsSync(executable) || !existsSync(license)) {
+    await install(archive, node.url, node.sha)
+    execFileSync('tar', [
+      '-xJf',
+      archive,
+      '-C',
+      dest,
+      '--strip-components=1',
+      node.release + '/bin/node',
+      node.release + '/LICENSE',
+    ])
+  }
+  await check(executable, node.binarySha)
+  await check(license, '0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b')
+}
 
 if (runtimeOnly) {
   console.log('Native helpers are ready.')

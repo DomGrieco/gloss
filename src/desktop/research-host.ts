@@ -1,5 +1,4 @@
-import { fork } from 'node:child_process'
-import { join } from 'node:path'
+import { modelProcess } from './model-process'
 import { TRIAL_TIMEOUT_MS, type Trial } from '../core/research'
 
 export class ExperimentFailure extends Error {
@@ -15,12 +14,7 @@ export class ExperimentFailure extends Error {
 export function localExperiment(vendor: string, trial: Trial, signal: AbortSignal) {
   signal.throwIfAborted()
   return new Promise<unknown>((resolve, reject) => {
-    // Give the model loader an ordinary Node process, as in the local
-    // research CLI. Its native binding checks start their own Node children.
-    const child = fork(join(import.meta.dirname, 'research-worker.mjs'), [join(vendor, 'models')], {
-      execArgv: [],
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    })
+    const child = modelProcess(vendor, 'research-worker.mjs')
     const timer = setTimeout(() => stop(undefined, 'timeout'), TRIAL_TIMEOUT_MS + 5000)
     let ended = false
     function stop(result?: unknown, reason = 'stopped') {

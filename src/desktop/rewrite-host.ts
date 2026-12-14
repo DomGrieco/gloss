@@ -1,8 +1,7 @@
 import type { Connections } from './providers/connections'
 import type { Completion } from '../core/editor'
 import { modelTitle, connectionIssue, ProviderError, type RewriteIssue } from '../core/providers'
-import { utilityProcess } from 'electron'
-import { join } from 'node:path'
+import { modelProcess } from './model-process'
 import { dictionaryTexts } from '../core/match'
 import {
   BUNDLED,
@@ -17,7 +16,7 @@ import {
 // One foreground request. Inference never blocks window events. Kill only
 // our own child on cancellation, timeout or close, including native model loads.
 export class RewriteHost {
-  private child?: Electron.UtilityProcess
+  private child?: ReturnType<typeof modelProcess>
   private idle?: NodeJS.Timeout
   constructor(
     private vendor: string,
@@ -26,11 +25,7 @@ export class RewriteHost {
 
   private worker() {
     if (!this.child) {
-      const child = utilityProcess.fork(
-        join(import.meta.dirname, 'worker.mjs'),
-        [join(this.vendor, 'models')],
-        { serviceName: 'Gloss local model', stdio: 'ignore' }
-      )
+      const child = modelProcess(this.vendor, 'worker.mjs')
       this.child = child
       // A speculative worker can fail before a foreground job owns it.
       child.once('error', () => {
@@ -50,7 +45,7 @@ export class RewriteHost {
     const dictionary = selectedTerms(profile, packs).flatMap(dictionaryTexts)
     if (!dictionary.length) return
     try {
-      this.worker().postMessage({ dictionary })
+      this.worker().send({ dictionary })
       clearTimeout(this.idle)
       this.idle = setTimeout(() => this.stop(), 120000)
     } catch {
@@ -129,7 +124,7 @@ export class RewriteHost {
         if (data.request)
           void ask(data.request)
             .then((reply) => {
-              if (!closed && this.child === child && !signal.aborted) child.postMessage(reply)
+              if (!closed && this.child === child && !signal.aborted) child.send(reply)
             })
             .catch(failed)
         else if (data.message) progress(data.message)
@@ -140,7 +135,7 @@ export class RewriteHost {
       child.once('exit', failed)
       child.once('error', failed)
       try {
-        child.postMessage({ text, profile, packs, context })
+        child.send({ text, profile, packs, context })
       } catch {
         cancel()
       }

@@ -9,6 +9,7 @@ const hex = hexRelease()
 const binding = mac ? 'mac-arm64-metal' : (process.platform === 'win32' ? 'win-' : 'linux-') + process.arch
 const files = [join('vendor', 'hex', hex.executable), ...models.map((m) => join('vendor', 'models', m.name))]
 if (mac) files.push('assets/Gloss.icns')
+if (process.platform === 'linux') files.push('vendor/node/bin/node', 'vendor/node/LICENSE')
 for (const path of files)
   await access(path).catch(() => {
     throw new Error('Missing ' + path + '. Run npm run setup first.')

@@ -4,7 +4,7 @@ import { refine, type Runner } from '../core/refine'
 import type { Context, Pack, Profile } from '../core/schema'
 
 const runner = createRunner(process.argv[2])
-const port = process.parentPort
+process.once('disconnect', () => process.exit())
 type Job = { text: string; profile: Profile; packs: Pack[]; context: Context }
 type Reply = { reply: true; output?: unknown; failed?: boolean }
 type Prepare = { dictionary: string[] }
@@ -23,10 +23,10 @@ const remote: Runner = {
         if (message.failed) reject(new Error('Provider unavailable'))
         else resolve(message.output)
       }
-      port.postMessage({ request })
+      process.send?.({ request })
     }),
 }
-port.on('message', async ({ data }: { data: Job | Reply | Prepare }) => {
+process.on('message', async (data: Job | Reply | Prepare) => {
   if ('reply' in data) {
     waiting?.(data)
     return
@@ -41,12 +41,12 @@ port.on('message', async ({ data }: { data: Job | Reply | Prepare }) => {
         data.packs,
         selected,
         AbortSignal.timeout(1790000),
-        (message) => port.postMessage({ message }),
+        (message) => process.send?.({ message }),
         data.context
       )
     )
-    port.postMessage({ result })
+    process.send?.({ result })
   } catch {
-    port.postMessage({ failed: true })
+    process.send?.({ failed: true })
   }
 })

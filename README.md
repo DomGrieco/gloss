@@ -23,7 +23,7 @@ This is an early desktop release. You can run it without an API key. Install Git
 On Ubuntu, install the native runtime libraries first.
 
 ```sh
-sudo apt-get install libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1
+sudo apt-get install libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xz-utils
 ```
 
 ```sh
@@ -33,6 +33,8 @@ npm ci
 npm run setup
 npm start
 ```
+
+Linux setup includes a [standalone Node.js runtime](https://nodejs.org/en/blog/release/v24.24.0) for native model workers. The package includes its license under `vendor/node/LICENSE`.
 
 Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.5.1/`. The Mac build is signed locally and has no Apple notarization.
 

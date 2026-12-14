@@ -25,6 +25,24 @@ export function hexRelease(platform = process.platform, arch = process.arch) {
       platform === 'darwin' ? '8ba4f8682552d7d6261ccf4f9dd08b995e76e771e7ac122522ce02be7204e796' : entry[1],
   }
 }
+// Official Node.js Linux distributions and extracted executables.
+// https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
+export function linuxNode(arch = process.arch) {
+  const release = 'node-v24.24.0-linux-' + arch
+  const pins = {
+    x64: [
+      'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17',
+      '33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f',
+    ],
+    arm64: [
+      '1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31',
+      'b8f5804352b9aa4f85b08680b5f0f9d98b3fa1f8962ba6666b81bc9d4e1bc04d',
+    ],
+  }
+  if (!Object.hasOwn(pins, arch)) throw new Error('No pinned Node release for ' + arch)
+  const [sha, binarySha] = pins[arch]
+  return { release, sha, binarySha, url: 'https://nodejs.org/dist/v24.24.0/' + release + '.tar.xz' }
+}
 export const models = [
   [
     'cohere-transcribe-2.0-Q8_0.gguf',

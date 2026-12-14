@@ -53,7 +53,7 @@ jobs:
           # hosted image also has unrelated third-party repositories.
           apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${apt_sources[@]}" update
-          sudo apt-get "${apt_sources[@]}" install -y libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xvfb espeak-ng gdb
+          sudo apt-get "${apt_sources[@]}" install -y libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xvfb espeak-ng
       - if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -72,32 +72,6 @@ jobs:
       - if: inputs.package
         run: npm run package
       - run: node scripts/check-platform.mjs
-      - name: Verify packaged Linux model inference
-        if: inputs.package && runner.os == 'Linux'
-        env:
-          NODE_LLAMA_CPP_GPU: 'false'
-        run: |
-          bundle="release/v$(node -p 'require("./package.json").version')/Gloss-linux-x64"
-          cd "$bundle/resources/app"
-          lscpu | grep -E '^Model name|^Flags'
-          cat > "$RUNNER_TEMP/probe.cjs" <<'EOF'
-          async function run(){
-            const {getLlama,LlamaChatSession}=await import(process.cwd()+'/node_modules/node-llama-cpp/dist/index.js')
-            const llama=await getLlama({build:'never',skipDownload:true,gpu:false})
-            const writer=await llama.loadModel({modelPath:process.cwd()+'/../vendor/models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf'})
-            const context=await writer.createContext({contextSize:4096})
-            const session=new LlamaChatSession({contextSequence:context.getSequence()})
-            await session.prompt('What is two plus three?',{maxTokens:4})
-            await llama.dispose()
-            console.log('Verified local generation')
-          }
-          run().catch(e=>{console.error(e);process.exitCode=1})
-          EOF
-          for exe in ../../Gloss "$(command -v node)"; do
-            ELECTRON_RUN_AS_NODE=1 gdb -nx -batch -ex 'set print thread-events off' \
-              -ex 'handle SIGUSR1 nostop noprint' -ex 'run' -ex 'x/i $pc' -ex 'bt 12' \
-              --args "$exe" "$RUNNER_TEMP/probe.cjs" || true
-          done
       - name: Test the desktop recorder
         timeout-minutes: 17
         env:
