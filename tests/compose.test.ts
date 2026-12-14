@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaults, type Profile } from '../src/core/schema'
+import { checkOutput } from '../src/core/editor'
 import { starter } from '../src/core/library'
 import { refine, type Completion, type Runner } from '../src/core/refine'
 import { restoreParts, sectionFor, withoutHesitations } from '../src/core/structured'
@@ -341,4 +342,167 @@ test('spoken estimates stay approximate and attached to the right duration', asy
     ],
   ])
     assert.equal((await run(transcript, text)).reason, 'guarded')
+})
+
+const promptEdit = (input: string, text: string) =>
+  refine(
+    input,
+    profile,
+    [],
+    runner(async () => ({ text })),
+    signal
+  )
+
+test('briefs distinguish polite naming requests from real questions', async () => {
+  for (const verb of ['suggest', 'brainstorm', 'come up with']) {
+    for (const prefix of ['Could you', 'Um, could you, uh, please', 'So, can we just']) {
+      const source = prefix + ' ' + verb + ' some names for Juniper?'
+      const result = await promptEdit(source, 'Suggest names for Juniper.')
+      assert.equal(result.reason, 'refined', source)
+    }
+  }
+  for (const source of [
+    'Could you suggest whether Juniper works?',
+    'Can we brainstorm if Juniper is ready?',
+    'Should we suggest names for Juniper?',
+    'Can we suggest names for Juniper or should we wait?',
+    'Could you suggest names for Juniper? Which names fit best?',
+  ]) {
+    const output = await promptEdit(source, 'Suggest names for Juniper.')
+    assert.equal(output.reason, 'guarded')
+    assert.equal(output.text, source)
+  }
+  const question = 'Could you suggest some names for Juniper?'
+  const strict = await refine(
+    question,
+    { ...profile, style: 'message' },
+    [],
+    runner(async () => ({ text: 'Suggest names for Juniper.' })),
+    signal
+  )
+  assert.equal(strict.guardDetail, 'question')
+  assert.equal(strict.text, question)
+})
+
+test('briefs discard only empty hesitation sentences and preserve action targets', async () => {
+  const source =
+    'Suggest names and themes that we could consider that will replace Juniper as it is as in, in terms of naming and theme. Keep the same behavior.'
+  const text = source.replace(' as it is as in', '')
+  const result = await promptEdit('I mean, I mean, I mean. ' + source, text)
+  assert.equal(result.reason, 'refined')
+  assert.equal(result.text, text)
+  for (const clause of [
+    'I mean, do not change it.',
+    'Use “I mean, I mean, I mean.”',
+    'Keep “Hello. I mean, I mean, I mean. Thanks.”',
+    'Keep "Hello. I mean, I mean, I mean. Thanks."',
+    'Keep `Hello. I mean, I mean, I mean. Thanks.`',
+    'I mean, maybe.',
+    'I mean, I mean?',
+  ]) {
+    assert.equal(withoutHesitations(clause + ' ' + source), clause + ' ' + source)
+  }
+  for (const changed of [
+    text.replace('Juniper', 'Magnolia'),
+    text.replace('replace', 'delete'),
+    text.replace('could consider', 'want'),
+  ]) {
+    const failed = await promptEdit(source, changed)
+    assert.equal(failed.reason, 'guarded')
+    assert.equal(failed.text, source)
+  }
+})
+
+test('only an unambiguous repeated naming reference can become a pronoun', async () => {
+  const source = 'Brainstorm names for Juniper. The name should fit Juniper and keep the same functionality.'
+  const text = source.replace('fit Juniper', 'fit it')
+  assert.equal((await promptEdit(source, text)).reason, 'refined')
+  for (const [input, draft] of [
+    [source, source.replace('for Juniper', 'for it')],
+    [
+      source.replace('for Juniper', 'for Juniper and Hazel'),
+      text.replace('for Juniper', 'for Juniper and Hazel'),
+    ],
+    ['Send Juniper to Hazel. Save Juniper.', 'Send Juniper to Hazel. Save it.'],
+    ['Send Juniper to Hazel. Save Juniper.', 'Send Hazel to Juniper. Save it.'],
+    ['Replace Juniper with Hazel. Save Juniper.', 'Replace Juniper with Hazel. Save it.'],
+  ]) {
+    const result = await promptEdit(input, draft)
+    assert.equal(result.reason, 'guarded')
+    assert.equal(result.text, input)
+  }
+})
+
+test('guard details explain the first failed check without returning the proposal', async () => {
+  for (const [detail, source, draft] of [
+    ['format', 'Check the menu.', 'Check the menu.\u0000'],
+    ['length', 'Review the updated list of tasks in the menu.', 'Review.'],
+    ['identifier', 'Use the label “Start”.', 'Use the label “Stop”.'],
+    ['number', 'Keep 2 examples.', 'Keep 3 examples.'],
+    ['name', 'Ask Juniper for help.', 'Ask Hazel for help.'],
+    ['uncertainty', 'Maybe show the menu.', 'Show the menu.'],
+    ['restriction', 'Show only the menu.', 'Show the menu.'],
+    ['action', 'Save the menu.', 'Delete the menu.'],
+    ['question', 'Should the menu move?', 'The menu should move.'],
+    ['coverage', 'Show the menu. Hide labels.', 'Show the menu.'],
+  ]) {
+    const result = await promptEdit(source, draft)
+    assert.equal(result.reason, 'guarded')
+    assert.equal(result.guardDetail, detail, source)
+    assert.equal(result.text, source)
+    assert.deepEqual(result.used, [])
+  }
+})
+
+test('selection and vocabulary refusals return only the original and a category', () => {
+  const source = 'Update the service.'
+  const vocabulary = checkOutput(
+    source,
+    { text: 'Update the service with idempotency.' },
+    [],
+    starter,
+    'test'
+  )
+  const selection = checkOutput(
+    source,
+    { text: 'Update the service. Contact demo@example.invalid.' },
+    [],
+    [],
+    'test',
+    true,
+    [{ slot: 0, position: 0.5, labels: ['Service'] }]
+  )
+  assert.equal(vocabulary.guardDetail, 'vocabulary')
+  assert.equal(selection.guardDetail, 'selection')
+  for (const result of [vocabulary, selection]) {
+    assert.equal(result.reason, 'guarded')
+    assert.equal(result.text, source)
+    assert.deepEqual(result.used, [])
+  }
+})
+
+test('safe edits of polite requests work in both writers while alternative questions survive', async () => {
+  const writers = [profile, { ...profile, model: 'bundled' }]
+  for (const writer of writers) {
+    for (const [source, text, reason] of [
+      ['Could you suggest some names for Juniper?', 'Suggest names for Juniper.', 'refined'],
+      [
+        'Okay, so, could you please suggest some names for Juniper? Keep the current design.',
+        'Suggest some names for Juniper, keeping the current design.',
+        'refined',
+      ],
+      ['Could we simplify the settings panel or should we wait?', 'Simplify the settings panel.', 'guarded'],
+      ['Can we simplify the settings panel if approved?', 'Simplify the settings panel.', 'guarded'],
+    ]) {
+      const result = await refine(
+        source,
+        writer,
+        [],
+        runner(async () => ({ text })),
+        signal
+      )
+      assert.equal(result.reason, reason, source)
+      if (reason === 'guarded') assert.equal(result.text, source)
+    }
+  }
 })

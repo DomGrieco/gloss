@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { languagesFor } from './languages'
 import type { ScreenCue } from './screen-cues'
+import type { AdaptationAction, AdaptationView } from './adaptation'
 import type { HistoryAction, Recent } from './history'
 import type { RecorderAction, RecorderState, ShortcutGrant, ShortcutEnd, TrayPage } from './recording'
 import { validateProfileBindings } from './profiles'
@@ -142,6 +143,7 @@ export type Route = {
   evidence?: string[]
 }
 export type Context = {
+  hints?: import('./research').Hint[]
   route: Route
   withheld?: boolean
   brief?: string
@@ -247,7 +249,23 @@ export function selectedTerms(profile: Profile, packs: Pack[]) {
 export type Entry = Term & { packId: string }
 export type Match = Entry & { evidence: string }
 export type Delivery = 'inserted' | 'copied' | 'access' | 'noField' | 'unconfirmed' | 'copyFailed'
+export const guardDetail = z.enum([
+  'format',
+  'length',
+  'identifier',
+  'number',
+  'name',
+  'uncertainty',
+  'restriction',
+  'action',
+  'question',
+  'coverage',
+  'vocabulary',
+  'selection',
+])
+export type GuardDetail = z.infer<typeof guardDetail>
 export type Rewrite = {
+  guardDetail?: GuardDetail
   revision?: string
   delivery?: Delivery
   text: string
@@ -256,12 +274,14 @@ export type Rewrite = {
   route?: Route
   retained?: number
   reviewSelection?: boolean
+  reviewProject?: boolean
   sections?: number
   problem?: string
   issue?: RewriteIssue
   reason: 'refined' | 'unchanged' | 'raw' | 'unavailable' | 'guarded' | 'literal'
 }
 export type Bridge = {
+  adapt: (action: AdaptationAction, revision: string, version?: string) => Promise<AdaptationView>
   history: (action: HistoryAction) => Promise<Recent>
   load: () => Promise<{ settings: Settings; readable: boolean; revision: string }>
   save: (settings: Settings, revision: string, wikiToken?: string) => Promise<boolean>

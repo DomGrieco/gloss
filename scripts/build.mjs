@@ -8,7 +8,7 @@ const common = {
 }
 await build({
   ...common,
-  entryPoints: ['src/desktop/main.ts', 'src/desktop/worker.ts'],
+  entryPoints: ['src/desktop/main.ts', 'src/desktop/worker.ts', 'src/desktop/research-worker.ts'],
   format: 'esm',
   outdir: 'dist/desktop',
   outExtension: { '.js': '.mjs' },

@@ -186,6 +186,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
               transcript: take.heard.join(' '),
               draft: issue ? draft : forInsertion(output, used),
               issue,
+              guardDetail: output.guardDetail,
             },
           })
           .then((view) => {

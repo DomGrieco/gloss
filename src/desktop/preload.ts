@@ -4,6 +4,7 @@ import type { Bridge } from '../core/schema'
 let listening = false
 const api: Bridge = {
   load: () => ipcRenderer.invoke('load'),
+  adapt: (action, revision, version) => ipcRenderer.invoke('adapt', action, revision, version),
   history: (action) => ipcRenderer.invoke('history', action),
   save: (s, revision, folder) => ipcRenderer.invoke('save', s, revision, folder),
   models: () => ipcRenderer.invoke('models'),

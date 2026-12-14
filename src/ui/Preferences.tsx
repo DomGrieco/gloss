@@ -31,6 +31,7 @@ import {
 import { Modal, PackChoices, Toggle, type Save, type Notice } from './common'
 import { languagesFor } from '../core/languages'
 import { validateProfileBindings } from '../core/profiles'
+import { Adaptation } from './Adaptation'
 import './profiles.css'
 
 const stock = defaults(starter).profiles
@@ -867,7 +868,7 @@ function ProjectForm({
   )
 }
 
-export function Projects({ settings, save, notify }: Config) {
+export function Projects({ settings, save, notify, revision }: Config & { revision: string }) {
   const [draft, setDraft] = useState<Project>()
   const [review, setReview] = useState<string>()
   const [remove, setRemove] = useState<{ project: Project; memory?: Memory }>()
@@ -918,14 +919,16 @@ export function Projects({ settings, save, notify }: Config) {
           words. Select a project to keep using it across prompts. Messages and social posts stay separate.
         </p>
       </section>
+      <Adaptation
+        revision={revision}
+        profile={settings.profiles.find((p) => p.id === settings.active)!}
+        automatic={settings.project === 'auto'}
+      />
       {!settings.projects.length && (
         <section className="empty-project">
           <FolderOpen size={34} strokeWidth={1.45} />
-          <h2>Give your ideas some context</h2>
-          <p>
-            Add a project brief to help Gloss recognize your terminology. You can also let it learn from the
-            prompts you copy or file them in your wiki.
-          </p>
+          <h2>Add a project brief</h2>
+          <p>Set your own aliases and terminology, save prompts you copy, or file them in your wiki.</p>
           <button className="secondary" onClick={newProject}>
             Add your first project
             <Plus size={15} />

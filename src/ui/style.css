@@ -1242,6 +1242,23 @@
   .memory p {
     margin: 8px 0;
   }
+  .learning-actions {
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .learning .project-status {
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  .learning .recall {
+    margin-top: 14px;
+  }
+  .learning .recall p {
+    margin-top: 8px;
+  }
+  .learning .toggle {
+    flex-shrink: 0;
+  }
   .empty-project {
     border: 1px dashed var(--line);
     border-radius: 16px;

@@ -16,6 +16,10 @@ const agents =
   /\b(claude|codex|chatgpt|antigravity|hermes|cursor|opencode|xcode|vscode|windsurf|terminal|iterm2|zed|aistudio)\b/i
 const socialRequest =
   /^(?:please )?(?:(?:can you |could you )?(?:write|draft|make|compose|turn this into) (?:me )?(?:an? )?)?(?:tweet\b|(?:post|thread) (?:on|for|to) (?:x|twitter|linkedin|social media)\b|(?:x|linkedin|social media) post\b)/i
+const networkPost =
+  /\b(?:draft|compose|write|create|publish|make|post|send|share)\b(?:\s+\S+){0,5}\s+(?:tweet|(?:instagram|social(?: media)?|facebook|x|twitter|linkedin|bluesky|threads|mastodon|reddit)\s+(?:post|thread|reply|comment|caption))\b/i
+const networkMessage =
+  /\b(?:draft|compose|write|send|reply|make|create)\b(?:\s+\S+){0,5}\s+(?:slack|discord|teams|whatsapp|signal|telegram|direct|private|linkedin|instagram|text|personal)\s+(?:message|dm|reply|note|response|text|email)\b/i
 const personalRequest =
   /^(?:please[ ,]+)?(?:(?:could|can|would|will) you )?(?:please )?(?:(?:send|write|draft|compose) (?:me )?(?:an? )?(?:(?:quick|brief|short|little|personal|friendly|casual|polite|follow[- ]up) ){0,3}(?:text|message|reply|e-?mail|dm|note to)\b|(?:text|message|e-?mail|dm) (?!me (?:how|why|what)\b|input\b|fields?\b|validation\b|selection\b|editor\b|component\b|area\b|boxes?\b|layout\b|size\b|button\b|labels?\b|messages?\b)(?:@?\p{L})|tell (?!me\b|us\b)(?:@?\p{L})|reply to\b)/iu
 const toPerson =
@@ -40,13 +44,21 @@ export function messageBody(source: string, style: Route['style']) {
 export function destinationFor(text: string, app?: Destination): Route['style'] {
   const name = app?.name ?? ''
   const target = name + ' ' + (app?.bundleId ?? '')
-  const start = text.trim().replace(/^(?:(?:okay|ok|so|um|uh)[, ]+)+/i, '')
+  const start = text.trim().replace(/^(?:(?:okay|ok|so|well|i mean|you know|um+|uh+)[, ]+)+/i, '')
   const intent = start.replace(
     /^(?:i|we)(?:(?:['’]d| would) (?:like|love)| (?:want|need|have)|(?:['’]m| am|['’]re| are) (?:going|trying|planning)) (?:you )?to (?:just )?/i,
     ''
   )
   if (messages.test(target)) return 'message'
   if (social.test(target) || name === 'X') return 'social'
+  if (networkMessage.test(intent)) return 'message'
+  if (
+    networkPost.test(intent) ||
+    /\b(?:post|thread|tweet|caption)\b.{0,120}\b(?:for|to|on)\s+(?:x|instagram|linkedin|twitter|bluesky|facebook|reddit|threads|mastodon)\b/i.test(
+      intent
+    )
+  )
+    return 'social'
   if (socialRequest.test(intent) || posting.test(intent)) return 'social'
   if (toPerson.test(intent) || personalRequest.test(intent)) return 'message'
   if (agents.test(target)) return 'prompt'
@@ -182,7 +194,10 @@ export async function recall(
     .slice(0, 2)
     .map((v) => v.memory)
   return {
-    route: { ...context.route, evidence: memories.map((m) => m.title) },
+    route: {
+      ...context.route,
+      evidence: [...(context.route.evidence ?? []), ...memories.map((m) => m.title)],
+    },
     brief: context.brief,
     memories,
   }

@@ -425,6 +425,8 @@ test('persisted keys are bound to the provider, ID and exact endpoint', async (t
   const another = new Connections(root, vault, fetcher)
   await another.open()
   assert.equal((await another.refresh(id)).error, undefined)
+  assert.ok(store.projectRecipient(id))
+  assert.equal(another.projectRecipient(id), store.projectRecipient(id))
   await writeFile(file, text.replace(blank.base, 'https://different.invalid/v1'))
   let calls = 0
   const changed = new Connections(
@@ -436,6 +438,7 @@ test('persisted keys are bound to the provider, ID and exact endpoint', async (t
     })
   )
   await changed.open()
+  assert.notEqual(changed.projectRecipient(id), store.projectRecipient(id))
   assert.match((await changed.refresh(id)).error!, /unlock/)
   assert.equal(calls, 0)
   const locked = new Connections(

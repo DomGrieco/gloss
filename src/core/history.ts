@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MAX_CHARS, MAX_OUTPUT, MAX_SECONDS, type Destination } from './schema'
+import { guardDetail, MAX_CHARS, MAX_OUTPUT, MAX_SECONDS, type Destination } from './schema'
 import { rewriteIssue } from './providers'
 
 export const RECENT_LIMIT = 25
@@ -15,6 +15,13 @@ export const dictationSchema = z.strictObject({
   transcript: z.string().min(1).max(MAX_CHARS),
   draft: z.string().min(1).max(MAX_OUTPUT),
   issue: rewriteIssue.optional(),
+  guardDetail: guardDetail.optional(),
+  // Assigned only by the main process for a matching microphone take.
+  experiment: z.uuid().optional(),
+  sourceKey: z
+    .string()
+    .regex(/^auto-[a-f0-9]{56}$/)
+    .optional(),
 })
 export type Dictation = z.infer<typeof dictationSchema>
 export type Recent = { items: Dictation[]; persistent: boolean; warning?: string }

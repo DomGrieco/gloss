@@ -22,7 +22,11 @@ import { Preferences } from './storage'
 import { localModels } from './ollama'
 import { Connections, type Vault } from './providers/connections'
 import { DictationHistory } from './history'
-import type { HistoryAction } from '../core/history'
+import { historyAction } from '../core/history'
+import { adaptationAction } from '../core/adaptation'
+import { Adaptation, recipient, projectReview, suggestFolder } from './adaptation'
+import { localExperiment } from './research-host'
+import type { Profile } from '../core/schema'
 import { connectionIssue } from '../core/providers'
 import { Speech } from './speech'
 import { confirmExternalFallback, profileForShortcut } from '../core/profiles'
@@ -149,6 +153,8 @@ async function shortcut(profileId?: string, fromTray = false) {
     win.webContents.send('recorder-action', grant.id, 'cancel')
     return
   }
+  adapt.interrupt()
+  adapt.schedule()
   const ticket = (granting = new AbortController())
   try {
     if (!(await pendingSave)) return showNotice(shortcutErrors.settings)
@@ -191,6 +197,19 @@ let drained = Promise.resolve()
 let pendingSave = Promise.resolve(true)
 let closing = false
 let protectedDraft = false
+const adapt = new Adaptation(
+  app.getPath('userData'),
+  vault,
+  async () => (await history.request({ type: 'list' })).items,
+  (trial, signal) => localExperiment(vendor, trial, signal),
+  () => !!(active || recordingId || grant || closing || granting)
+)
+function projectRecipient(p: Profile) {
+  return recipient(
+    p,
+    typeof p.model === 'string' ? undefined : connections.projectRecipient(p.model.connection)
+  )
+}
 function keepWorking() {
   if (!protectedDraft || !win || win.isDestroyed()) return false
   const choice = dialog.showMessageBoxSync(win, {
@@ -229,6 +248,7 @@ function handle(key: string, fn: (...args: unknown[]) => unknown) {
 }
 const progress = (text: string) => win?.webContents.send('progress', text)
 async function job<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = 120000) {
+  adapt.interrupt()
   if (active?.signal.aborted) await drained
   if (active) throw new Error('Busy')
   let done!: () => void
@@ -242,6 +262,7 @@ async function job<T>(fn: (signal: AbortSignal) => Promise<T>, timeoutMs = 12000
   } finally {
     clearTimeout(timer)
     active = undefined
+    adapt.schedule()
     done()
   }
 }
@@ -263,11 +284,77 @@ function finishDelivery(
 }
 
 function register() {
+  handle('adapt', async (raw, expected, version) => {
+    const action = adaptationAction.parse(raw)
+    if (!(await pendingSave) || expected !== revision || !win) throw new Error('Settings changed')
+    const p = authorizedProfile(prefs.current.active, expected, undefined)
+    const target = projectRecipient(p)
+    if (action.type === 'view') return adapt.view(target)
+    if (typeof version !== 'string') throw new Error('Settings changed')
+    adapt.validate(version)
+    if (action.type === 'choose') {
+      const wiki = action.kind === 'wiki'
+      const answer = await dialog.showOpenDialog(win, {
+        title: wiki ? 'Choose a wiki folder' : 'Choose a folder containing projects',
+        message: wiki
+          ? 'Gloss can read matching Markdown under projects/ in this wiki.'
+          : 'Gloss can read matching project READMEs and Markdown in each project’s docs folder.',
+        defaultPath: await suggestFolder(
+          action.kind,
+          app.getPath('home'),
+          app.getPath('documents'),
+          prefs.wikiRoot
+        ),
+        properties: ['openDirectory'],
+      })
+      if (expected !== revision) throw new Error('Settings changed')
+      if (!answer.canceled && answer.filePaths[0])
+        await adapt.choose(action.kind, answer.filePaths[0], version)
+    } else if (action.type === 'share') {
+      if (action.enabled) {
+        const model = p.model
+        if (!target) throw new Error('No recipient')
+        const item =
+          typeof model === 'string'
+            ? undefined
+            : connections
+                .view()
+                .connections.find((c) => typeof model !== 'string' && c.id === model.connection)
+        const name =
+          typeof model === 'string'
+            ? 'Ollama · ' + model
+            : item?.name + ' · ' + model.id + ' (' + new URL(item!.base).host + ')'
+        const answer = await dialog.showMessageBox(win, {
+          type: 'question',
+          message: 'Share matching project context with ' + name + '?',
+          detail:
+            'For ' +
+            p.name +
+            ', future agent prompts may include text from the selected folders and earlier dictations for the same project. Only choose folders you trust. Filters can miss private information.',
+          buttons: ['Cancel', 'Allow sharing'],
+          cancelId: 0,
+          defaultId: 0,
+          noLink: true,
+        })
+        if (answer.response !== 1) return adapt.view(target)
+        if (expected !== revision || projectRecipient(p) !== target) throw new Error('Settings changed')
+        adapt.validate(version)
+      }
+      await adapt.share(action.enabled ? target : undefined, version)
+    } else if (action.type === 'learn') await adapt.learn(action.enabled, version)
+    else if (action.type === 'remove') await adapt.remove(action.id, version)
+    else if (action.type === 'undo') await adapt.undo(version)
+    else if (action.type === 'run') void adapt.run(true)
+    return adapt.view(projectRecipient(p))
+  })
   handle('history', async (action) => {
     try {
-      const view = await history.request(action)
+      const change = historyAction.parse(action)
+      adapt.bind(change)
+      if (change.type === 'forget' || change.type === 'clear') adapt.interrupt()
+      const view = await history.request(change)
+      if ((change.type === 'add' && view.items[0]?.experiment) || change.type === 'forget') adapt.schedule()
       // Only remove an on-screen receipt after the history write succeeded.
-      const change = action as HistoryAction
       if (change.type === 'forget') recorder.forget(change.id)
       if (change.type === 'clear') recorder.forget()
       return view
@@ -324,6 +411,7 @@ function register() {
     revoke()
     recordingId = undefined
     recordingAccounts = undefined
+    adapt.schedule()
     if (status === 'complete' && result && result.id === id)
       recorder.finish(result, prefs.current.pillSeconds ?? defaultPillSeconds)
     else if (typeof status === 'string' && Object.hasOwn(shortcutErrors, status))
@@ -334,7 +422,11 @@ function register() {
   ipcMain.on('recorder', (e, state) => {
     if (!trusted(e)) return
     if (grant && state?.id !== grant.id) return
-    if (state?.id && state.id !== recordingId) warmLiveText()
+    if (state?.id && state.id !== recordingId) {
+      adapt.interrupt()
+      warmLiveText()
+    }
+    if (!state && recordingId) adapt.schedule()
     const wasRecording = recorder.phase === 'recording'
     recorder.update(state)
     if (recordingId !== recorder.captureId) {
@@ -442,8 +534,8 @@ function register() {
       const context = resolveContext(text, profile, prefs.current.projects, prefs.current.project, app)
       let screen: ScreenInput | undefined
       let readFailed = false
-      if (microphone !== undefined) {
-        const take = takeInfo.parse(microphone)
+      const take = microphone === undefined ? undefined : takeInfo.parse(microphone)
+      if (take) {
         if (key !== undefined && key !== take.id) throw new Error('Invalid recording')
         const selections = recorder.screenTake
         if (selections) {
@@ -457,6 +549,11 @@ function register() {
         }
       }
       signal.throwIfAborted()
+      const tags = readFailed
+        ? undefined
+        : await adapt.prepare(text, profile, prefs.current, context, app, projectRecipient(profile))
+      signal.throwIfAborted()
+      if (expected !== revision) throw new Error('Settings changed')
       const output: Rewrite = readFailed
         ? {
             reason: 'unavailable',
@@ -478,6 +575,13 @@ function register() {
             accounts
           )
       signal.throwIfAborted()
+      if (tags?.sourceKey && context.route.projectId && output.reason === 'refined') {
+        // Untrusted project prose can explain a reference. New facts or
+        // commands require review before leaving Gloss.
+        if (projectReview(text, output.text)) output.reviewProject = true
+      }
+      if (take && !take.prefix && take.id === recordingId && expected === revision)
+        adapt.observe(take.id, text, output, tags)
       if (!key || grant?.id !== key || expected !== revision) return output
       const target = grant.destination
       let delivery: Delivery | undefined
@@ -604,10 +708,12 @@ else {
     recorder.close()
     bindShortcuts(undefined, shortcut)
     active?.abort()
+    adapt.interrupt()
     rewrite.stop()
     void Promise.allSettled([
       pendingSave,
       history.waitForWrites(),
+      adapt.waitForWrites(),
       connections.waitForWrites(),
       voice.close(),
     ]).finally(() => app.quit())
@@ -618,7 +724,8 @@ else {
     // writer or make first launch wait on a separate service.
     if (prefs.firstRun) await prefs.save(prefs.current).catch(() => false)
     warmLiveText()
-    await Promise.all([connections.open(), history.open()])
+    await Promise.all([connections.open(), history.open(), adapt.open()])
+    adapt.schedule()
     shortcuts = bindShortcuts(prefs.current, shortcut)
     register()
     try {

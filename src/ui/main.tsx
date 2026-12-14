@@ -397,7 +397,7 @@ function App({
             useWriter={(id, model) => changeProfile({ model, shareProject: false }, id)}
           />
         )}
-        {page === 'projects' && <Projects {...{ settings, save, notify }} />}
+        {page === 'projects' && <Projects {...{ settings, save, notify, revision }} />}
       </main>
       {notice && (
         <div className="notice" role="status">

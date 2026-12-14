@@ -2,7 +2,7 @@
   "name": "gloss-studio",
   "productName": "Gloss",
   "description": "A local-first voice prompt editor with vocabulary packs and optional model providers",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "main": "dist/desktop/main.mjs",
@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "eval": "tsx scripts/evaluate.ts",
+    "research": "tsx scripts/research.ts",
     "package": "npm run build && node scripts/package.mjs",
     "smoke": "node scripts/smoke.mjs"
   },

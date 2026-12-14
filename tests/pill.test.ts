@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defaults, validateSettings, type Rewrite } from '../src/core/schema'
+import { defaults, guardDetail, validateSettings, type Rewrite } from '../src/core/schema'
 import { defaultPillSeconds, fadeMs, nearPill, PillLifetime, resultForPill } from '../src/core/pill'
-import { canAutoInsert, issueFor, issueLabels } from '../src/core/recording'
+import { canAutoInsert, issueFor, issueLabel, issueLabels } from '../src/core/recording'
 import { rewriteIssue } from '../src/core/providers'
 const settings = defaults([])
 const profile = settings.profiles[0]
@@ -93,4 +93,22 @@ test('existing profiles get a ten-second result and opt-in insertion is unchange
   for (const value of [-1, 0.5, 121, '10'])
     assert.throws(() => validateSettings({ ...settings, pillSeconds: value }, []))
   assert.throws(() => validateSettings({ ...settings, startInTray: 'yes' }, []))
+})
+
+test('guard notices identify the check without quoting the draft or changing older notices', () => {
+  const labels = new Set<string>()
+  for (const detail of guardDetail.options) {
+    const output: Rewrite = { ...draft, reason: 'guarded', guardDetail: detail, used: [] }
+    const pill = resultForPill('take', profile, output)
+    const label = issueLabel('guarded', detail)
+    labels.add(label)
+    assert.equal(pill.message, label + ' · Original kept')
+    assert.doesNotMatch(pill.message, /idempotent|checkout/i)
+    assert.equal(pill.warning, true)
+    assert.equal(canAutoInsert({ ...profile, autoInsert: true }, output), false)
+    assert.equal(issueLabel('timeout', detail), issueLabels.timeout)
+  }
+  assert.equal(labels.size, guardDetail.options.length)
+  assert.equal(issueLabel('guarded'), 'Meaning may have changed')
+  assert.equal(issueLabel('guarded', 'question'), 'A question may have changed')
 })

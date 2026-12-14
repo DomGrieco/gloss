@@ -285,7 +285,29 @@ function sameRestrictions(source: string, text: string, brief = false) {
 // A polite imperative can become a direct action in a brief. Keep the
 // stricter punctuation check for messages, posts and sentence-level edits.
 export const politeRequest =
-  /^(?:(?:and|also|so|please|then)[, ]+)*(?:could|would|can|will) (?:you|we) (?:(?:also|please|just) )*(?:add|adjust|align|analy[sz]e|apply|build|cent(?:er|re)|change|check|clean|connect|create|design|do|draft|edit|enable|export|fix|give|have|help|implement|improve|include|integrate|keep|make|move|open|organize|prevent|put|redo|refactor|remove|render|replace|research|review|run|set|show|support|test|turn|update|use|write)\b(?! (?:if|whether|why|where|when|how|what)\b)/i
+  /^(?!.*\b(?:or|whether|unless|if|instead of|rather than)\b)(?:(?:and|also|so|please|then|well|okay|ok|i mean|um+|uh+)[, ]+)*(?:could|would|can|will) (?:you|we) (?:(?:also|please|just) )*(?:add|adjust|align|analy[sz]e|apply|build|cent(?:er|re)|change|check|clean|connect|create|design|do|draft|edit|enable|export|fix|give|have|help|implement|improve|include|integrate|keep|make|move|open|organize|prevent|put|redo|refactor|remove|render|replace|research|review|run|set|show|simplify|support|test|turn|update|use|write)\b(?! (?:if|whether|why|where|when|how|what)\b)/i
+// Only treat a request for ideas as an imperative when the output still
+// asks for ideas. "Can you suggest whether ..." is a real question.
+const politeOpening =
+  /^(?:(?:and|also|so|please|then|okay|ok|um+|uh+|erm+|i mean)[, ]+)*(?:could|would|can|will) (?:you|we)[, ]+(?:(?:also|please|just|um+|uh+|erm+)[, ]+)*/i
+const ideaRequest =
+  /^(?:suggest|brainstorm|come up with) (?:some )?(?=(?:(?:new|alternative|possible|project|other|different) )*(?:names?|themes?|ideas?|options?)\b)/i
+function directRequest(source: string, text: string) {
+  const opening = politeOpening.exec(source)
+  if (!opening) return source
+  const request = source.slice(opening[0].length)
+  const action = ideaRequest.exec(request)
+  const imperative = ideaRequest.exec(text)
+  if (!action || !imperative) return source
+  const subject = request.slice(action[0].length).split(/[.!?\n]/, 1)[0]
+  if (/\b(?:if|whether|why|where|when|how|what|or|should|would|could|can)\b/i.test(subject)) return source
+  const target = text.slice(imperative[0].length)
+  // A model may join the second sentence as an unchanged qualifier.
+  const joined = request.slice(action[0].length).replace('? Keep ', ', keeping ')
+  if (subject !== target.split(/[.!?\n]/, 1)[0] && joined !== target) return source
+  return (imperative[0] + request.slice(action[0].length)).replace(/^([^.!?\n]+)\?/, '$1.')
+}
+
 function openQuestions(text: string) {
   const clauses = text.match(/[^.!?\n]+[.!?]?/g) ?? []
   return clauses.filter((s) => s.endsWith('?') && !politeRequest.test(s.trim().replace(/^[-*] +/, ''))).length
@@ -314,45 +336,65 @@ function durations(s: string) {
   }).join('|')
 }
 
-export function preservesDetails(source: string, text: string, brief = false) {
-  if (source === text) return true
+// A repeated project name may become "it" in a naming brief only when
+// the project is the sole referent and the rest of the draft is unchanged.
+function namingReference(source: string, text: string, names: string[]) {
+  if (names.length !== 2 || names[0] !== names[1]) return false
+  const match =
+    /^(?:brainstorm|suggest|come up with) (?:some )?(?:names|themes) for (\w+)\. (?:the |each )(?:name|theme) (?:should|must) (?:fit|suit|match) (\w+)\b/i.exec(
+      source
+    )
+  if (!match || match[1] !== names[0] || match[2] !== names[0]) return false
+  return text === source.slice(0, match[0].length - names[0].length) + 'it' + source.slice(match[0].length)
+}
+
+function guardFailure(source: string, text: string, brief: boolean): Rewrite['guardDetail'] {
+  if (source === text) return undefined
   const originals = new Set(source.match(markup) ?? [])
-  for (const marker of text.match(markup) ?? []) if (!originals.has(marker)) return false
-  for (const marker of originals) if (!text.includes(marker)) return false
+  for (const marker of text.match(markup) ?? []) if (!originals.has(marker)) return 'format'
+  for (const marker of originals) if (!text.includes(marker)) return 'format'
   if (exceptional.test(text) || /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(text))
-    return false
+    return 'format'
+  if (brief) source = directRequest(source, text)
   if (text.length > Math.max(source.length * 1.65, source.length + 100) || text.length < source.length * 0.38)
-    return false
-  for (const token of source.match(exact) ?? []) if (!text.includes(token)) return false
-  if ((source.match(numbers) ?? []).join('|') !== (text.match(numbers) ?? []).join('|')) return false
+    return 'length'
+  for (const token of source.match(exact) ?? []) if (!text.includes(token)) return 'identifier'
+  if ((source.match(numbers) ?? []).join('|') !== (text.match(numbers) ?? []).join('|')) return 'number'
   source = durationSpeech(source)
   text = durationSpeech(text)
-  if (durations(source) !== durations(text)) return false
+  if (durations(source) !== durations(text)) return 'number'
   let cursor = 0
-  for (const entity of entities(source)) {
+  const names = entities(source)
+  for (const entity of names) {
     const index = text.indexOf(entity, cursor)
-    if (index < 0) return false
+    if (index < 0) {
+      if (brief && namingReference(source, text, names)) break
+      return 'name'
+    }
     cursor = index + entity.length
   }
-  if (tentative.test(source) && !tentative.test(text)) return false
-  if (postponed.test(source) && !postponed.test(text) && !/\blater\b/i.test(text)) return false
-  if (correction.test(source) && !correction.test(text)) return false
+  if (tentative.test(source) && !tentative.test(text)) return 'uncertainty'
+  if (postponed.test(source) && !postponed.test(text) && !/\blater\b/i.test(text)) return 'uncertainty'
+  if (correction.test(source) && !correction.test(text)) return 'uncertainty'
   // A single missing "only" can broaden a permission even if every
   // other word in a long request survived.
-  if ((source.match(/\bonly\b/gi) ?? []).length > (text.match(/\bonly\b/gi) ?? []).length) return false
-  if (!sameRestrictions(source, text, brief)) return false
-  const before = instructions(source)
+  if ((source.match(/\bonly\b/gi) ?? []).length > (text.match(/\bonly\b/gi) ?? []).length)
+    return 'restriction'
+  if (!sameRestrictions(source, text, brief)) return 'restriction'
+  // A restart immediately before "in terms of" adds no object to replace.
+  const restart = / as it is as in(?=,\s+in terms of\b)/gi
+  const before = instructions(brief && source.replace(restart, '') === text ? text : source)
   const after = instructions(text)
-  if (before.length !== after.length || before.some((action, i) => action !== after[i])) return false
-  if ((text.match(negative) ?? []).length !== (source.match(negative) ?? []).length) return false
+  if (before.length !== after.length || before.some((action, i) => action !== after[i])) return 'action'
+  if ((text.match(negative) ?? []).length !== (source.match(negative) ?? []).length) return 'restriction'
   if (brief) {
     const questions = openQuestions(source)
-    if (questions !== openQuestions(text)) return false
+    if (questions !== openQuestions(text)) return 'question'
     if (!questions && !tentative.test(source) && /^(?:#{1,6} +|\*\*)?open questions\b/im.test(text))
-      return false
+      return 'question'
   } else {
-    if ((source.match(/\?/g)?.length ?? 0) !== (text.match(/\?/g)?.length ?? 0)) return false
-    if (/\?\s*$/.test(source) && !/\?\s*$/.test(text)) return false
+    if ((source.match(/\?/g)?.length ?? 0) !== (text.match(/\?/g)?.length ?? 0)) return 'question'
+    if (/\?\s*$/.test(source) && !/\?\s*$/.test(text)) return 'question'
   }
   const kept = new Set(contentWords(text))
   // "For administrators only" and "only for administrators" both
@@ -360,11 +402,11 @@ export function preservesDetails(source: string, text: string, brief = false) {
   const restricted =
     /\bfor\s+((?:[\p{L}\p{N}-]+\s+){1,5})only\b|\bonly\s+for\s+([\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,4})/giu
   for (const [, before, after] of source.matchAll(restricted)) {
-    if (contentWords(before ?? after).some((word) => !kept.has(word))) return false
+    if (contentWords(before ?? after).some((word) => !kept.has(word))) return 'restriction'
   }
   const original = [...new Set(contentWords(source))]
   if (original.length >= 5 && original.filter((w) => kept.has(w)).length < original.length * 0.32)
-    return false
+    return 'coverage'
   // A short constraint can be lost even when the rest of a long prompt is intact.
   for (const clause of source.split(/[.!?\n;]+/)) {
     if (!clause.match(negative) && !/\b(only|keep|preserve|exactly|unchanged|must|leave)\b/i.test(clause))
@@ -372,9 +414,13 @@ export function preservesDetails(source: string, text: string, brief = false) {
     const anchors = contentWords(clause).filter(
       (w) => !['keep', 'only', 'must', 'leave', 'please', 'never', 'without'].includes(w)
     )
-    if (anchors.length && !anchors.some((w) => kept.has(w))) return false
+    if (anchors.length && !anchors.some((w) => kept.has(w))) return 'restriction'
   }
-  return true
+  return undefined
+}
+
+export function preservesDetails(source: string, text: string, brief = false) {
+  return guardFailure(source, text, brief) === undefined
 }
 
 // A button called “Save changes” isn't a new instruction to save. Compare
@@ -453,19 +499,26 @@ export function checkOutput(
   brief = false,
   cues?: ScreenCue[]
 ): Rewrite {
-  const declined: Rewrite = { text: transcript, used: [], engine, reason: 'guarded' }
+  const declined = (guardDetail: NonNullable<Rewrite['guardDetail']>): Rewrite => ({
+    text: transcript,
+    used: [],
+    engine,
+    reason: 'guarded',
+    guardDetail,
+  })
   const output = editResponse.safeParse(raw)
-  if (!output.success) return declined
+  if (!output.success) return declined('format')
   const { text } = output.data
   // A spoken email doesn't authorize a second private value from a screenshot.
-  if (cues?.length && text !== transcript && sensitive(text)) return declined
+  if (cues?.length && text !== transcript && sensitive(text)) return declined('selection')
+  const failure = guardFailure(transcript, text, brief)
   if (
-    !preservesDetails(transcript, text, brief) &&
+    failure &&
     (!cues?.length || !preservesDetails(transcript, withoutPointedLabels(transcript, text, cues), brief))
   )
-    return declined
+    return declined(failure)
   const used = candidates.filter((c) => termForms(c).test(text))
-  if (used.length > 3) return declined
+  if (used.length > 3) return declined('vocabulary')
   // Do not trust the model to self-report what it inserted. All new dictionary
   // phrases must come from the enabled shortlist, even on a vocabulary-off run.
   const allowed = new Set(used.map((c) => c.term.toLowerCase()))
@@ -475,7 +528,7 @@ export function checkOutput(
       if (allowed.has(term.toLowerCase())) continue
       const pattern = termForms(entry)
       if (pattern.test(text) && !pattern.test(transcript) && !used.some((c) => pattern.test(c.term)))
-        return declined
+        return declined('vocabulary')
     }
   return {
     text,
@@ -503,7 +556,15 @@ export async function editShort(
   const request = instruction(transcript, profile, candidates, context)
   const output = await runner.complete(request, modelTitle(profile.model), signal)
   signal.throwIfAborted()
-  const result = checkOutput(transcript, output, candidates, packs, engine, false, context.screen)
+  const result = checkOutput(
+    transcript,
+    output,
+    candidates,
+    packs,
+    engine,
+    profile.style === 'prompt',
+    context.screen
+  )
   // A local model can merge a question into an imperative or omit a
   // constraint. Repair one sentence, with no second call to paid providers.
   if (
@@ -549,7 +610,7 @@ export async function editShort(
     if ([...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(repaired.data.text)].length !== 1)
       return result
     lines[index] = repaired.data.text
-    const checked = checkOutput(transcript, { text: lines.join(' ') }, candidates, packs, engine)
+    const checked = checkOutput(transcript, { text: lines.join(' ') }, candidates, packs, engine, true)
     return checked.used.length ? checked : result
   } catch {
     signal.throwIfAborted()

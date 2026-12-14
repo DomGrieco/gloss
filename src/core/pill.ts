@@ -1,5 +1,5 @@
 import { termForms } from './match'
-import { forInsertion, issueFor, issueLabels, type RecorderResult } from './recording'
+import { forInsertion, issueFor, issueLabel, type RecorderResult } from './recording'
 import type { Delivery, Profile, Rewrite } from './schema'
 
 export const defaultPillSeconds = 10
@@ -21,9 +21,10 @@ export function resultForPill(id: string, profile: Profile, output: Rewrite): Re
     !!issue ||
     !!output.retained ||
     !!output.reviewSelection ||
+    !!output.reviewProject ||
     (!!output.delivery && !['inserted', 'copied'].includes(output.delivery))
   const message = issue
-    ? issueLabels[issue] + ' · Original kept'
+    ? issueLabel(issue, output.guardDetail) + ' · Original kept'
     : output.delivery
       ? status[output.delivery]
       : warning

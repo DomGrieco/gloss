@@ -86,11 +86,21 @@ export function uniquePassages(source: string) {
 // Only discard entire hesitation fragments. Never strip words from a
 // sentence that carries a subject, action, qualification or quoted text.
 export function withoutHesitations(source: string) {
-  const hesitation = /^(?:(?:and|but|so|also|i|i['’]m|we|we['’]re|um+|uh+|erm+|hmm+|you know)[,\s. …-]*)+$/i
+  const hesitation =
+    /^(?:(?:and|but|so|also|i|i['’]m|we|we['’]re|um+|uh+|erm+|hmm+|you know|i mean)[,\s. …-]*)+$/i
   const lines = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(source)]
+  let closingQuote = ''
   return (
     lines
       .filter(({ segment }, index) => {
+        // A dictated quotation may span several sentences. Keep it intact
+        // before the editor checks exact wording against the cleaned input.
+        const quoted = !!closingQuote
+        for (const mark of segment.match(/["“”`]/g) ?? []) {
+          if (mark === closingQuote) closingQuote = ''
+          else if (!closingQuote) closingQuote = mark === '“' ? '”' : mark
+        }
+        if (quoted) return true
         const line = segment.trim()
         // A trailing conversational check-in adds no new decision to
         // a brief. A standalone question still belongs to the speaker.
@@ -100,7 +110,7 @@ export function withoutHesitations(source: string) {
           /^(?:does (?:that|this) make sense|(?:do )?you (?:know|see) what I mean)\??$/i.test(line)
         )
           return false
-        return line.length > 80 || !/\b(?:um+|uh+|erm+|hmm+)\b/i.test(line) || !hesitation.test(line)
+        return line.length > 80 || !/\b(?:um+|uh+|erm+|hmm+|i mean)\b/i.test(line) || !hesitation.test(line)
       })
       .map(({ segment }) => segment)
       .join('')
@@ -342,6 +352,12 @@ export async function organize(
         retained: parts.filter((p) => p.kept).length,
       }
   if (!successful || !result.text || result.text.length > MAX_OUTPUT)
-    return { reason: 'guarded', text: source, used: [], engine }
+    return {
+      reason: 'guarded',
+      guardDetail: result.text.length > MAX_OUTPUT ? 'length' : 'coverage',
+      text: source,
+      used: [],
+      engine,
+    }
   return { ...result, reason: 'refined', engine }
 }

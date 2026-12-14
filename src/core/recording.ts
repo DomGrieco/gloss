@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Destination, Profile, Rewrite } from './schema'
+import type { Destination, GuardDetail, Profile, Rewrite } from './schema'
 import type { RewriteIssue } from './providers'
 
 export const recorderState = z.strictObject({
@@ -67,12 +67,32 @@ export const issueLabels: Record<RewriteIssue, string> = {
   guarded: 'Meaning may have changed',
 }
 
+const guardLabels: Record<GuardDetail, string> = {
+  format: 'Unexpected reply format',
+  length: 'Draft length changed too much',
+  identifier: 'A quote or identifier may have changed',
+  number: 'A number or duration may have changed',
+  name: 'A name may have changed',
+  uncertainty: 'A qualification may be missing',
+  restriction: 'A constraint may have changed',
+  action: 'An action or target may have changed',
+  question: 'A question may have changed',
+  coverage: 'Details may be missing or added',
+  vocabulary: 'Unexpected glossary terms',
+  selection: 'The draft may include private details',
+}
+
+export function issueLabel(issue: RewriteIssue, detail?: GuardDetail) {
+  return issue === 'guarded' && detail ? guardLabels[detail] : issueLabels[issue]
+}
+
 export function canAutoInsert(profile: Profile, output: Rewrite) {
   return (
     profile.autoInsert === true &&
     !issueFor(output) &&
     !output.retained &&
     !output.reviewSelection &&
+    !output.reviewProject &&
     ['refined', 'raw', 'unchanged', 'literal'].includes(output.reason) &&
     !!output.text.trim()
   )

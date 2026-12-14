@@ -35,6 +35,7 @@ credentials*.json
 connections.json
 preferences.json
 recent.bin
+learning.bin
 *.db
 *.sqlite*
 

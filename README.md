@@ -34,7 +34,7 @@ npm run setup
 npm start
 ```
 
-Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.4.0/`. The Mac build is signed locally and has no Apple notarization.
+Setup downloads the [Hex speech service](https://github.com/anomalyco/hex/releases/tag/v3.8.1) and about 5.2 GiB of [local model weights](licenses/Models.md). Every download has a [pinned checksum](scripts/assets.mjs). Allow extra space for dependencies. To build an app for the current machine, run `npm run package`. It creates a second copy under `release/v0.5.0/`. The Mac build is signed locally and has no Apple notarization.
 
 The [v0.2 three-platform speech test](https://github.com/DomGrieco/gloss/actions/runs/48914593275) fed synthetic speech into the desktop recorder and checked local Parakeet text before and after Stop. Physical microphones, global key availability and window behavior depend on the machine. See [desktop checks](https://github.com/DomGrieco/gloss/actions/workflows/ci.yml) for current results. There are no Intel Mac or mobile builds.
 
@@ -80,6 +80,24 @@ If the writing model stops early, Gloss keeps the original transcript and skips 
 Opening a transcript makes no model request. Studio starts with **No project** and keeps the original app name, when available, to help Automatic recognize messages and social posts. Review the text and current profile, select a project if you want its context, then choose **Refine prompt**. This uses the selected writing model and may incur API charges. Gloss never retries a paid request automatically.
 
 If Gloss skips a history entry for privacy or can’t save it, look in Studio for the original. If another draft was already there, open **Dictations → Recovered transcript** before quitting. These temporary copies stay in memory only.
+
+When a rewrite could change your meaning, the pill and Dictations identify the check that stopped it, such as a changed number or a missing question. The original stays available. These checks are conservative and can still reject a good paraphrase.
+
+### Find project notes
+
+In **Projects & memory**, keep **Auto-detect project** selected. Choose **Projects folder** for a directory containing repositories or **Wiki folder** for a wiki with a `projects/` directory. The picker checks common locations under your home and Documents folders. Connect only folders you trust.
+
+Say “Check the calendar layout in Juniper.” Gloss looks for a single matching project. It can combine `Juniper/README.md` and `Juniper/docs/*.md` with `projects/Juniper.md` or notes inside `projects/Juniper/` in your wiki. It refreshes up to three short excerpts on each match. **Project excerpts considered** shows the sources in Studio. A manual project takes priority. **No project** skips lookup.
+
+Gloss can also reuse up to two related original dictation excerpts from the same project and recipient. Forget a dictation to remove it from future recall. Rewrites that change the wording after using discovered notes require manual review. This feature never writes to your wiki.
+
+The bundled writer can use connected folders on-device. To send discovered context to an API, enable **Share project context** in the voice profile, then approve the specific writer under **Find project notes**. Ollama also requires the latter approval. Changing folders resets sharing. The controls for manual projects are separate.
+
+### Improve agent prompts
+
+Turn on **Projects & memory → Improve agent prompts** to try small changes to the instructions used by API writers. Gloss starts with new agent dictations only. It uses the bundled model as a local stand-in, so results can differ from your provider. Experiments never call a provider. The bundled and Ollama editors keep their own instructions.
+
+After three eligible dictations or one flagged rewrite, Gloss waits for 45 seconds of inactivity. Automatic experiments run at most once every six hours. **Run check** tests immediately. Foreground recording or editing interrupts the experiment. **Experiment history** shows the instructions and scores. A change must improve an edit, pass each separate validation example and avoid regressions. Turn learning off to use the shipped instructions, or choose **Undo & pause** to discard the latest update.
 
 ### Record in Studio
 
@@ -141,6 +159,7 @@ Use **Providers** to add other services. Gloss refreshes connected catalogs when
 - **Dictations** keeps recent transcripts and drafts in memory until you quit. Enabling **Keep history on this device** stores up to 25 entries with OS-backed encryption. You can forget individual entries or clear the list. The app does not save microphone recordings. Text that looks sensitive may be skipped. An interrupted take can appear as a temporary recovered transcript until you dismiss it or quit.
 - **Provider keys** last for the session by default. **Remember key** uses OS-backed encryption where available. Other users of your OS login may still be able to access saved content.
 - **Projects & memory** can use a brief and up to two relevant excerpts from the selected or uniquely matched project. Project settings and up to 32 saved excerpts per project are plain text in the app data directory. Project context stays out of message, social and raw modes.
+- **Automatic discovery and learning** are optional. Folder approvals, experiment scores and prompt choices use OS-backed encryption. Experiments use up to three recent dictations, sampling at most 1,200 characters from each. They keep no separate copy of transcripts or documents. Messages, social posts, screen-assisted takes and detected secrets are excluded. Classification and filtering can miss private information.
 - **Wiki filing** is optional. An accepted agent prompt can create a Markdown note under `projects/gloss/inbox/` in a folder you select. Synced folders can share these files. Clearing dictations or removing a project leaves existing notes in place.
 
 Avoid dictating credentials or private account details. Review the result before acting on it. Read the [security guide](SECURITY.md) for reporting guidance.

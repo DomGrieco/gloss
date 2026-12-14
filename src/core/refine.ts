@@ -2,6 +2,7 @@ import { modelTitle } from '../core/providers'
 import { BUNDLED, BUNDLED_NAME, type Profile, type Pack, type Rewrite } from './schema'
 import { recall, resolveContext, messageBody } from './context'
 import { editShort, literal, verifiedScreenEdit, type Runner } from './editor'
+import { withHints } from './research'
 import { compose } from './compose'
 import { organize, withoutHesitations } from './structured'
 
@@ -22,6 +23,13 @@ export async function refine(
   try {
     const body =
       route.style === 'prompt' ? withoutHesitations(transcript) : messageBody(transcript, route.style)
+    if (
+      typeof profile.model !== 'string' &&
+      route.style === 'prompt' &&
+      !context.screen?.length &&
+      context.hints?.length
+    )
+      runner = withHints(runner, context.hints)
     const scoped = await recall(context, body, runner.embed)
     // Selections belong to this utterance, independently of project recall.
     if (context.screen?.length) scoped.screen = context.screen

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -47,6 +47,18 @@ export type Accounts = ReadonlyMap<string, symbol>
 export class Connections {
   private items: RecordData[] = []
   private accounts = new Map<string, symbol>()
+  // Bind folder sharing to this particular destination and saved account.
+  // Session-only keys must be approved again after a reconnect.
+  private readonly session = randomUUID()
+  private readonly generations = new Map<string, string>()
+  projectRecipient(id: string) {
+    const item = this.items.find((i) => i.id === id)
+    if (!item || !this.usable(item)) return
+    const identity = item.sealed ?? (item.requiresKey ? (this.generations.get(id) ?? this.session) : '')
+    return createHash('sha256')
+      .update(JSON.stringify([id, item.kind, item.base, identity]))
+      .digest('hex')
+  }
   snapshot(): Accounts {
     return new Map(this.accounts)
   }
@@ -222,6 +234,7 @@ export class Connections {
       const warning = await this.discover(item, { kind, key, base }, manualId, manualPurpose)
       await this.commit(old ? this.items.map((p) => (p === old ? item : p)) : [...this.items, item], () => {
         this.accounts.set(item.id, Symbol())
+        this.generations.set(item.id, randomUUID())
         if (key && !item.remember) this.keys.set(item.id, key)
         else this.keys.delete(item.id)
       })

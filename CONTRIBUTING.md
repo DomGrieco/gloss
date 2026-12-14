@@ -54,6 +54,14 @@ node scripts/make-long-sample.mjs
 GLOSS_TEST_LONG=.cache/long-sample.wav npm run smoke
 ```
 
+## Evaluate prompt changes
+
+With the model weights installed, run `npm run research`. It uses synthetic text only. Four local rounds compare a candidate with the current instructions. Each example scores zero for failed checks, one for a faithful result or two for a faithful cleanup of filler. A win needs an improved edit and zero per-example losses. Every validation example must pass. The next round builds on the winner.
+
+Review the scores in `.cache/research/<run>/rounds.json`. When a candidate wins, inspect `proposal.patch` and use `git apply --check` before considering a change to the shipped defaults. Check separate examples and the actual target writer before claiming an improvement on that provider. Never commit personal examples. The app only chooses from fixed instructions and cannot edit source code.
+
+Run `node scripts/check-learning.mjs` for an isolated desktop test with synthetic microphone input, temporary folders, a mock key store and a loopback writer. It exercises a real local evaluation and checks the provider request count. Set `GLOSS_APP` for a packaged build.
+
 ## Before a pull request
 
 - Explain the user-visible change and its test coverage. Include a clean screenshot for UI changes. Use a temporary profile and synthetic speech.

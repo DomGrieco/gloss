@@ -126,15 +126,15 @@ export async function compose(
     )
     signal.throwIfAborted()
     const result = checkOutput(transcript, output, candidates, packs, engine, prompt, selections[i])
+    if (result.reason === 'guarded') return { ...guarded, guardDetail: result.guardDetail }
     if (
-      result.reason === 'guarded' ||
       !grounded(
         transcript,
         result.text,
         result.used.map((t) => t.term)
       )
     )
-      return guarded
+      return { ...guarded, guardDetail: 'coverage' }
     results.push(result)
   }
   const text = results
@@ -145,7 +145,7 @@ export async function compose(
       )
     })
     .join('')
-  if (!text || text.length > MAX_OUTPUT) return guarded
+  if (!text || text.length > MAX_OUTPUT) return { ...guarded, guardDetail: 'length' }
   const used = new Map(results.flatMap((r) => r.used.map((m) => [m.term, m] as const)))
   return { text, used: [...used.values()], engine, reason: text === source ? 'unchanged' : 'refined' }
 }

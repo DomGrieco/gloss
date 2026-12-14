@@ -68,6 +68,7 @@ export const desktopFiles = [
   'desktop/recorder-preload.cjs',
   'desktop/picker-preload.cjs',
   'desktop/worker.mjs',
+  'desktop/research-worker.mjs',
   'ui/index.html',
   'ui/recorder.html',
   'ui/recorder.css',

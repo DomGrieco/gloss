@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Copy, History, Trash2 } from 'lucide-react'
-import { issueLabels } from '../core/recording'
+import { issueLabel } from '../core/recording'
 import {
   dictationStats,
   originalInput,
@@ -152,7 +152,12 @@ export function Dictations({
           <button className="history-text" onClick={() => setDetail(entry)}>
             <span>{entry.draft}</span>
             <small>
-              {[entry.issue && issueLabels[entry.issue], entry.profile, entry.app, when.format(entry.created)]
+              {[
+                entry.issue && issueLabel(entry.issue, entry.guardDetail),
+                entry.profile,
+                entry.app,
+                when.format(entry.created),
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </small>
@@ -183,7 +188,8 @@ export function Dictations({
           <div className="history-detail">
             {detail.issue && (
               <p role="status" className="hint">
-                {issueLabels[detail.issue]}. Open the original in Studio to review it and try again.
+                {issueLabel(detail.issue, detail.guardDetail)}. Open the original in Studio to review it and
+                try again.
               </p>
             )}
             <h3>{detail.issue ? 'Original input' : 'Draft'}</h3>

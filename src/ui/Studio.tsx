@@ -35,7 +35,7 @@ import {
   type Settings,
   type Project,
 } from '../core/schema'
-import { forInsertion } from '../core/recording'
+import { forInsertion, issueLabel } from '../core/recording'
 import { termForms } from '../core/match'
 import { Modal, PackChoices, PackIcon, ProfilePicker } from './common'
 import { PackArt, SoundArt } from './art'
@@ -324,8 +324,12 @@ function Result({
       )}
       <div className="result-foot">
         <div>
-          {result.problem ||
+          {(result.reason === 'guarded' &&
+            result.guardDetail &&
+            issueLabel(result.reason, result.guardDetail) + '. Review your original before trying again.') ||
+            result.problem ||
             (result.delivery && deliveryMessages[result.delivery]) ||
+            (result.reviewProject && 'Check details from project notes before copying.') ||
             (result.reviewSelection && 'Check details from the screen before copying.') ||
             notes[result.reason] ||
             (!result.used.length ? 'No new terms added.' : null)}
@@ -694,10 +698,10 @@ export function Studio({
           </div>
         </div>
       </section>
-      {(s.destination || settings.projects.length > 0) && (
+      {(s.destination || ['auto', 'prompt'].includes(profile.style)) && (
         <div className="scope row between" inert={editing}>
           <span>{s.destination?.name ? 'From ' + s.destination.name : ''}</span>
-          {!!settings.projects.length && ['auto', 'prompt'].includes(profile.style) && (
+          {['auto', 'prompt'].includes(profile.style) && (
             <ProjectPicker
               settings={s.destination?.withoutProject ? { ...settings, project: 'none' } : settings}
               select={setProject}
