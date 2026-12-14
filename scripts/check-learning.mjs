@@ -93,6 +93,12 @@ try {
     ],
     timeout: 60000,
   })
+  app.process().stderr?.on('data', (bytes) => {
+    const status = String(bytes).match(
+      /Gloss local check exited before replying \{ code: (?:null|-?\d+), signal: (?:null|'SIG[A-Z]+') \}/
+    )
+    if (status) console.log(status[0])
+  })
   const page = await app.firstWindow()
   page.setDefaultTimeout(12000)
   const button = (name) => page.getByRole('button', { name, exact: true })

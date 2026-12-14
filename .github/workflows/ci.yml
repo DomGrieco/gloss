@@ -49,8 +49,11 @@ jobs:
           package-manager-cache: false
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xvfb espeak-ng
+          # Use Ubuntu's signed repositories for these distro packages. The
+          # hosted image also has unrelated third-party repositories.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" update
+          sudo apt-get "${apt_sources[@]}" install -y libopenblas0 libxkbcommon-x11-0 libasound2t64 libvulkan1 xvfb espeak-ng
       - if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -88,7 +91,10 @@ jobs:
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             xvfb-run -a node scripts/check-desktop.mjs "$SPEECH_CHECK"
             xvfb-run -a node scripts/check-selections.mjs
-            if [[ "$PACKAGED" == "true" ]]; then xvfb-run -a node scripts/check-learning.mjs; fi
+            if [[ "$PACKAGED" == "true" ]]; then
+              # Hosted Linux has no compatible Vulkan device.
+              NODE_LLAMA_CPP_GPU=false xvfb-run -a node scripts/check-learning.mjs
+            fi
           else
             node scripts/check-desktop.mjs "$SPEECH_CHECK"
             node scripts/check-selections.mjs

@@ -35,7 +35,10 @@ export function localExperiment(vendor: string, trial: Trial, signal: AbortSigna
     function cancel() {
       stop()
     }
-    child.once('exit', () => stop(undefined, 'exit'))
+    child.once('exit', (code, signal) => {
+      if (!ended) console.warn('Gloss local check exited before replying', { code, signal })
+      stop(undefined, 'exit')
+    })
     child.once('error', () => stop(undefined, 'launch'))
     child.once('message', (message) => {
       if (message === 'timeout') stop(undefined, 'timeout')
