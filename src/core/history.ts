@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { guardDetail, MAX_CHARS, MAX_OUTPUT, MAX_SECONDS, type Destination } from './schema'
 import { rewriteIssue } from './providers'
 
-export const RECENT_LIMIT = 25
+// Limits one IPC response, never the number of retained dictations.
+export const HISTORY_PAGE_SIZE = 20
 export const dictationSchema = z.strictObject({
   id: z.uuid(),
   created: z.number().int().positive().max(8640000000000000),
@@ -24,9 +25,16 @@ export const dictationSchema = z.strictObject({
     .optional(),
 })
 export type Dictation = z.infer<typeof dictationSchema>
-export type Recent = { items: Dictation[]; persistent: boolean; warning?: string }
+export type Recent = {
+  items: Dictation[]
+  offset: number
+  total: number
+  stats: ReturnType<typeof dictationStats>
+  persistent: boolean
+  warning?: string
+}
 export const historyAction = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('list') }),
+  z.strictObject({ type: z.literal('list'), offset: z.number().int().nonnegative().optional() }),
   z.strictObject({ type: z.literal('add'), entry: dictationSchema }),
   z.strictObject({ type: z.literal('persist'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('forget'), id: z.uuid() }),
@@ -46,12 +54,20 @@ export function originalInput(entry: Dictation) {
   return entry.issue ? entry.draft : entry.transcript
 }
 
-export function dictationStats(items: Dictation[]) {
+export function dictationTotals(items: Dictation[]) {
   let seconds = 0,
     words = 0
   for (const item of items) {
     seconds += item.seconds
     words += item.transcript.trim().split(/\s+/u).filter(Boolean).length
   }
+  return { words, seconds }
+}
+
+export function dictationStats(items: Dictation[]) {
+  return summarize(dictationTotals(items))
+}
+
+export function summarize({ words, seconds }: ReturnType<typeof dictationTotals>) {
   return { words, wpm: seconds ? Math.round((60 * words) / seconds) : 0 }
 }

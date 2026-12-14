@@ -70,7 +70,7 @@ jobs:
         run: npm run package
       - run: node scripts/check-platform.mjs
       - name: Test the desktop recorder
-        timeout-minutes: 12
+        timeout-minutes: 17
         env:
           PACKAGED: ${{ inputs.package }}
           SPEECH_CHECK: ${{ github.event_name == 'workflow_dispatch' && '--speech' || '' }}

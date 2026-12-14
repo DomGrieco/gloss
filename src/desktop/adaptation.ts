@@ -19,6 +19,7 @@ import {
 import { type Dictation, type HistoryAction } from '../core/history'
 import { issueFor } from '../core/recording'
 import { autoProject } from './auto-project'
+import { ExperimentFailure } from './research-host'
 import type { Vault } from './providers/connections'
 
 const root = z.strictObject({
@@ -108,7 +109,7 @@ export async function suggestFolder(
 }
 
 // Source text and study examples never enter this store. References to
-// individual takes live only on the corresponding bounded Dictations rows.
+// individual takes live only on the corresponding Dictations rows.
 export class Adaptation {
   private data: Data = {
     schema: 'gloss.learning/1',
@@ -371,8 +372,11 @@ export class Adaptation {
         version,
         live
       )
-    } catch {
-      if (live()) this.warning = 'Local experiment couldn’t finish. Current prompts are unchanged.'
+    } catch (error) {
+      if (live()) {
+        const reason = error instanceof ExperimentFailure ? error.notice : 'Local experiment couldn’t finish.'
+        this.warning = reason + ' Current prompts are unchanged.'
+      }
     } finally {
       if (this.running === ctrl) this.running = undefined
     }

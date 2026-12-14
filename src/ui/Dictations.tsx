@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { Copy, History, Trash2 } from 'lucide-react'
 import { issueLabel } from '../core/recording'
 import {
-  dictationStats,
+  HISTORY_PAGE_SIZE,
   originalInput,
-  RECENT_LIMIT,
   type Dictation,
   type HistoryAction,
   type Recent,
@@ -36,9 +35,19 @@ export function Dictations({
     setPending(true)
     setError('')
     try {
-      setRecent(await window.gloss.history(action))
-      setConfirm(undefined)
+      const view = await window.gloss.history(action)
+      if (action.type !== 'list') setConfirm(undefined)
       if (action.type === 'forget' || action.type === 'clear') setDetail(undefined)
+      if (action.type === 'forget' && recent?.offset && view.total > HISTORY_PAGE_SIZE) {
+        const lastPage = Math.floor((view.total - 1) / HISTORY_PAGE_SIZE) * HISTORY_PAGE_SIZE
+        try {
+          setRecent(await window.gloss.history({ type: 'list', offset: Math.min(recent.offset, lastPage) }))
+          return
+        } catch {
+          setError('Dictation removed. Couldn’t reload that page. Showing the latest dictations.')
+        }
+      }
+      setRecent(view)
     } catch {
       setError(
         action.type === 'persist' && action.enabled
@@ -53,7 +62,8 @@ export function Dictations({
     if (!busy) void update({ type: 'list' })
   }, [busy])
   const items = recent?.items ?? []
-  const { words, wpm } = dictationStats(items)
+  const { total = 0, offset = 0 } = recent ?? {}
+  const { words, wpm } = recent?.stats ?? { words: 0, wpm: 0 }
   const copy = async (text: string) => {
     try {
       await window.gloss.copy(text)
@@ -70,7 +80,7 @@ export function Dictations({
         <h1>Dictations</h1>
         <button
           className="secondary"
-          disabled={!items.length || pending}
+          disabled={!total || pending}
           onClick={() => setConfirm({ type: 'clear' })}
         >
           Clear history
@@ -80,8 +90,8 @@ export function Dictations({
         <section key={take.id} className="surface pane recovery">
           <h3>Recovered transcript · {take.name}</h3>
           <p className="hint">
-            Review the words before refining. Gloss keeps up to {RECENT_LIMIT} recovered transcripts in memory
-            until you dismiss them or quit.
+            Review the words before refining. This transcript stays in memory until you dismiss it or quit
+            Gloss.
           </p>
           <details>
             <summary>Review transcript</summary>
@@ -103,7 +113,7 @@ export function Dictations({
       <div className="surface pane">
         <div className="row between dictation-summary">
           <span>
-            <strong>{items.length}</strong> {items.length === 1 ? 'dictation' : 'dictations'}
+            <strong>{total.toLocaleString()}</strong> {total === 1 ? 'dictation' : 'dictations'}
           </span>
           <span>
             <strong>{words.toLocaleString()}</strong> words
@@ -117,9 +127,9 @@ export function Dictations({
             <h3>Keep history on this device</h3>
             <p>
               {persistent
-                ? 'Recent transcripts and drafts are encrypted on this device.'
+                ? 'Gloss keeps encrypted transcripts and drafts until you remove them. There’s no history limit.'
                 : 'History clears when you quit Gloss.'}{' '}
-              Up to {RECENT_LIMIT} dictations. Audio is never saved.
+              Audio is never saved.
             </p>
           </div>
           <Toggle
@@ -146,6 +156,28 @@ export function Dictations({
           <h2>No dictations yet</h2>
           <p>Record in Prompt studio or use the global shortcut. Finished dictations appear here.</p>
         </div>
+      )}
+      {total > HISTORY_PAGE_SIZE && (
+        <nav className="row between history-pages" aria-label="Dictation history">
+          <button
+            className="secondary"
+            disabled={pending || offset === 0}
+            onClick={() => void update({ type: 'list', offset: Math.max(0, offset - HISTORY_PAGE_SIZE) })}
+          >
+            Newer
+          </button>
+          <span role="status">
+            {(offset + 1).toLocaleString()}–{(offset + items.length).toLocaleString()} of{' '}
+            {total.toLocaleString()}
+          </span>
+          <button
+            className="secondary"
+            disabled={pending || offset + items.length >= total}
+            onClick={() => void update({ type: 'list', offset: offset + HISTORY_PAGE_SIZE })}
+          >
+            Older
+          </button>
+        </nav>
       )}
       {items.map((entry) => (
         <div className="history-row" key={entry.id}>
@@ -174,6 +206,7 @@ export function Dictations({
             className="icon-btn"
             aria-label="Forget dictation"
             title="Forget dictation"
+            disabled={pending}
             onClick={() => setConfirm({ type: 'forget', id: entry.id })}
           >
             <Trash2 size={16} />
@@ -240,10 +273,12 @@ export function Dictations({
         >
           <p>
             {removal
-              ? 'This removes the selected history from Gloss. Project memories and wiki files stay as they are.'
+              ? confirm.type === 'clear'
+                ? 'This removes all dictations on every page. Project memories and wiki files stay as they are.'
+                : 'Gloss will remove only this dictation. Project memories and wiki files stay as they are.'
               : persistent
-                ? 'This removes the encrypted history file. Current entries stay in memory until you quit.'
-                : 'Gloss will encrypt these transcripts and drafts and keep the most recent ones after you quit. Other users of this login may see them in Gloss.'}
+                ? 'This removes the encrypted history from this device. Current entries stay in memory until you quit.'
+                : 'Gloss will encrypt all current and future transcripts and drafts on this device and keep them after you quit. Other users of this login may see them in Gloss.'}
           </p>
           {error && (
             <p role="alert" className="error">

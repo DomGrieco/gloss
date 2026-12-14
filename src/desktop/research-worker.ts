@@ -1,10 +1,12 @@
 import { runTrial } from './research'
-import type { Trial } from '../core/research'
+import { TRIAL_TIMEOUT_MS, type Trial } from '../core/research'
 
-process.parentPort.once('message', async ({ data }: { data: Trial }) => {
+process.once('disconnect', () => process.exit())
+process.once('message', async (data: Trial) => {
+  const signal = AbortSignal.timeout(TRIAL_TIMEOUT_MS)
   try {
-    process.parentPort.postMessage(await runTrial(process.argv[2], data, AbortSignal.timeout(175000)))
+    process.send?.(await runTrial(process.argv[2], data, signal))
   } catch {
-    process.parentPort.postMessage(null)
+    process.send?.(signal.aborted ? 'timeout' : null)
   }
 })

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, posix } from 'node:path'
 import { sensitive } from '../core/context'
 
 export type SourceKind = 'projects' | 'wiki'
@@ -179,14 +179,14 @@ export async function sourceContext(root: string, kind: SourceKind, relative: st
     return [...words(text)].filter((w) => terms.has(w)).length
   }
   const paths: string[] = []
-  if (intro) paths.push(page ? relative : join(relative, intro))
+  if (intro) paths.push(page ? relative : posix.join(relative, intro))
   if (!page) {
-    const folder = wiki ? relative : join(relative, 'docs')
+    const folder = wiki ? relative : posix.join(relative, 'docs')
     const docs = await documents(join(root, folder))
     const priority = (file: string) =>
       2 * score(file) + Number(/(?:^|[ ._-])(?:vision|overview|architecture|context)(?:[ ._-]|$)/i.test(file))
     docs.reverse().sort((a, b) => priority(b) - priority(a))
-    for (const file of docs.slice(0, 10)) paths.push(join(folder, file))
+    for (const file of docs.slice(0, 10)) paths.push(posix.join(folder, file))
   }
   for (const path of paths) {
     const text = await readPage(join(root, path)).catch(() => undefined)

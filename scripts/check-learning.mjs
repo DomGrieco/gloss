@@ -120,6 +120,39 @@ try {
       const { settings, revision } = await window.gloss.load()
       return window.gloss.refine(s, settings.active, revision)
     }, text)
+  // Verify the packaged runtime can actually persist and page encrypted
+  // history. These fixtures have no adaptation grants or private data.
+  await button('Dictations').click()
+  await page.getByRole('switch', { name: 'Keep history on this device' }).click()
+  await button('Keep history').click()
+  await page.locator('[aria-label="Keep history on this device"][aria-checked="true"]').waitFor()
+  await page.evaluate(async () => {
+    for (let i = 1; i <= 27; i++) {
+      const text = 'Calendar sample number ' + i + '.'
+      await window.gloss.history({
+        type: 'add',
+        entry: {
+          id: crypto.randomUUID(),
+          created: Date.now(),
+          seconds: 3,
+          profile: 'Automatic',
+          transcript: text,
+          draft: text,
+        },
+      })
+    }
+  })
+  await button('Prompt studio').click()
+  await button('Dictations').click()
+  await page.getByText('1–20 of 27', { exact: true }).waitFor()
+  await button('Older').click()
+  await page.getByText('21–27 of 27', { exact: true }).waitFor()
+  await page.getByText('Calendar sample number 1.', { exact: true }).click()
+  await button('Open in Studio').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Newer').click()
+  await page.getByText('Calendar sample number 27.', { exact: true }).waitFor()
+  console.log('Verified encrypted history, 27 dictations, older and newer pages and reopening the oldest.')
   await button('Projects & memory').click()
   await button('Projects folder').click()
   const sharing = page.getByRole('switch', { name: 'Share discovered context' })
@@ -152,7 +185,7 @@ try {
   await button('Run check').click()
   await page.getByText('Testing on this device…').waitFor()
   const requests = prompts.length
-  await page.getByText('Testing on this device…').waitFor({ state: 'hidden', timeout: 195000 })
+  await page.getByText('Testing on this device…').waitFor({ state: 'hidden', timeout: 510000 })
   const summary = await view()
   assert.equal(summary.warning, undefined, summary.warning)
   assert.equal(summary.samples, 1)

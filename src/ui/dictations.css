@@ -17,6 +17,12 @@
   margin-right: 3px;
   font-variant-numeric: tabular-nums;
 }
+.history-pages {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .history-empty {
   text-align: center;
   padding: 65px 20px;

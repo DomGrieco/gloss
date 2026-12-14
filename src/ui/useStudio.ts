@@ -8,7 +8,6 @@ import {
   type ShortcutEnd,
 } from '../core/recording'
 import { chunks } from '../core/audio'
-import { RECENT_LIMIT } from '../core/history'
 import { startRecording, decodeAudio, type Recording } from './record'
 
 export type Recovery = { id: string; text: string; name: string; app?: string }
@@ -47,7 +46,7 @@ export function useStudio(profile: Profile, revision: string, microphone?: strin
     const partial = take.heard.join(' ').trim()
     if (!partial || !take.grant) return
     const entry = { id: take.id, text: partial, name: take.profile.name, app: take.app?.name }
-    setRecoveries((items) => [entry, ...items.filter((i) => i.id !== entry.id)].slice(0, RECENT_LIMIT))
+    setRecoveries((items) => [entry, ...items.filter((i) => i.id !== entry.id)])
   }
   const [phase, setPhase] = useState<Phase>('ready')
   const [progress, setProgress] = useState('')

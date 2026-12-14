@@ -60,7 +60,7 @@ With the model weights installed, run `npm run research`. It uses synthetic text
 
 Review the scores in `.cache/research/<run>/rounds.json`. When a candidate wins, inspect `proposal.patch` and use `git apply --check` before considering a change to the shipped defaults. Check separate examples and the actual target writer before claiming an improvement on that provider. Never commit personal examples. The app only chooses from fixed instructions and cannot edit source code.
 
-Run `node scripts/check-learning.mjs` for an isolated desktop test with synthetic microphone input, temporary folders, a mock key store and a loopback writer. It exercises a real local evaluation and checks the provider request count. Set `GLOSS_APP` for a packaged build.
+Run `node scripts/check-learning.mjs` for an isolated desktop test with synthetic microphone input, temporary folders, a mock key store and a loopback writer. It browses more than 25 saved dictations, exercises a real local evaluation and checks the provider request count. Set `GLOSS_APP` for a packaged build.
 
 ## Before a pull request
 

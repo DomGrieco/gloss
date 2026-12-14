@@ -1,37 +1,51 @@
-import { utilityProcess } from 'electron'
+import { fork } from 'node:child_process'
 import { join } from 'node:path'
-import type { Trial } from '../core/research'
+import { TRIAL_TIMEOUT_MS, type Trial } from '../core/research'
+
+export class ExperimentFailure extends Error {
+  get notice() {
+    if (this.message === 'timeout') return 'The local check took too long.'
+    if (this.message === 'model') return 'The local model couldn’t finish the check.'
+    return 'The local testing process stopped.'
+  }
+}
 
 // Never service provider requests on this channel. Terminate the independent
 // native model process as soon as foreground work takes priority.
 export function localExperiment(vendor: string, trial: Trial, signal: AbortSignal) {
   signal.throwIfAborted()
   return new Promise<unknown>((resolve, reject) => {
-    const child = utilityProcess.fork(
-      join(import.meta.dirname, 'research-worker.mjs'),
-      [join(vendor, 'models')],
-      { serviceName: 'Gloss prompt evaluation', stdio: 'ignore' }
-    )
-    const timer = setTimeout(stop, 180000)
+    // Give the model loader an ordinary Node process, as in the local
+    // research CLI. Its native binding checks start their own Node children.
+    const child = fork(join(import.meta.dirname, 'research-worker.mjs'), [join(vendor, 'models')], {
+      execArgv: [],
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    })
+    const timer = setTimeout(() => stop(undefined, 'timeout'), TRIAL_TIMEOUT_MS + 5000)
     let ended = false
-    function stop(result?: unknown) {
+    function stop(result?: unknown, reason = 'stopped') {
       if (ended) return
       ended = true
       clearTimeout(timer)
       signal.removeEventListener('abort', cancel)
       child.kill()
       if (result) resolve(result)
-      else reject(new Error('Evaluation stopped'))
+      else reject(new ExperimentFailure(reason))
     }
     function cancel() {
       stop()
     }
-    child.once('exit', cancel)
-    child.once('error', cancel)
-    child.once('message', stop)
+    child.once('exit', () => stop(undefined, 'exit'))
+    child.once('error', () => stop(undefined, 'launch'))
+    child.once('message', (message) => {
+      if (message === 'timeout') stop(undefined, 'timeout')
+      else stop(message, 'model')
+    })
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      child.postMessage(trial)
+      child.send(trial, (error) => {
+        if (error) stop(undefined, 'launch')
+      })
     } catch {
       stop()
     }

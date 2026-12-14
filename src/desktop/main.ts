@@ -200,7 +200,7 @@ let protectedDraft = false
 const adapt = new Adaptation(
   app.getPath('userData'),
   vault,
-  async () => (await history.request({ type: 'list' })).items,
+  () => history.recentExamples(),
   (trial, signal) => localExperiment(vendor, trial, signal),
   () => !!(active || recordingId || grant || closing || granting)
 )

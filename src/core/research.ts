@@ -2,6 +2,10 @@ import { z } from 'zod'
 import type { GuardDetail, Rewrite } from './schema'
 import type { Runner } from './editor'
 
+// Includes model startup and both passes of each example on CPU-only
+// machines. Foreground work still interrupts the background process.
+export const TRIAL_TIMEOUT_MS = 8 * 60_000
+
 // The search space is data. A transcript can affect a score or select a
 // family of edits, but can never become a system instruction or executable.
 export const hint = z.enum(['focus', 'precision', 'intent', 'scope'])
