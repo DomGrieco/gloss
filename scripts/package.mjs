@@ -32,12 +32,7 @@ const dirs = await packager({
   overwrite: true,
   asar: false,
   prune: true,
-  ignore: [
-    /^\/(?!dist(?:\/|$)|node_modules(?:\/|$)|package\.json$)/,
-    // Keep the portable and AVX2 backends. Some Linux guests advertise
-    // newer CPU features but trap when the selected kernel uses them.
-    /\/linux-x64\/libggml-cpu-(?!x64\.|sse42\.|sandybridge\.|ivybridge\.|piledriver\.|haswell\.)[^/]+\.so$/,
-  ],
+  ignore: [/^\/(?!dist(?:\/|$)|node_modules(?:\/|$)|package\.json$)/],
   extraResource: [resolve('vendor'), resolve('licenses'), resolve('LICENSE')],
   ...(mac
     ? {
@@ -62,17 +57,6 @@ for (const path of dirs) {
   await access(
     join(contents, 'app', 'node_modules', '@node-llama-cpp', binding, 'bins', binding, 'llama-addon.node')
   )
-  if (binding === 'linux-x64') {
-    const bins = await readdir(
-      join(contents, 'app', 'node_modules', '@node-llama-cpp', binding, 'bins', binding)
-    )
-    if (
-      !bins.includes('libggml-cpu-haswell.so') ||
-      !bins.includes('libggml-cpu-x64.so') ||
-      bins.includes('libggml-cpu-zen4.so')
-    )
-      throw new Error('Unexpected Linux CPU backends')
-  }
   if (mac) {
     // Electron's linker signatures cover the executables but leave their
     // bundle resources unsealed. Sign the nested bundles before the app.
